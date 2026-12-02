@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod agent_bridge;
 mod editor;
 pub use rynthv::{i18n,lformat};
 mod ui;

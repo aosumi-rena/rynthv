@@ -85,6 +85,7 @@ pub struct App {
     pub allow_close: bool,
     pub status: String,
     context: Context,
+    bridge: crate::agent_bridge::Bridge,
     settings_path: Option<PathBuf>,
     last_layout: String,
     last_preferences: String,
@@ -92,6 +93,23 @@ pub struct App {
     window_title: String,
 }
 impl App {
+    fn poll_agent_bridge(&mut self, ctx: &Context) {
+        if let Err(e) = self.bridge.configure(self.preferences.agent_bridge, ctx) {
+            self.error = Some(e);
+        }
+        if let Some(call) = self.bridge.next() {
+            let busy = self.editor.is_editing() || self.gesture.is_some() || self.group_gesture.is_some()
+                || self.pending.is_some() || self.lyric.is_some() || self.fill_lyrics.is_some()
+                || self.rename.is_some() || self.project_import.is_some() || self.midi_import.is_some()
+                || self.audio_drag.is_some() || self.audio_import.is_some() || self.dropped_project.is_some()
+                || self.bpm_edit.is_some() || self.time_edit.is_some() || self.settings || self.about
+                || self.voice_manager || self.instrument_manager || self.instrument_mixer
+                || self.control_presets.is_naming() || self.preset_library.is_naming()
+                || self.synthesis.context_import.dialog.is_some() || self.rocoflex.owns_keyboard(ctx)
+                || self.error.is_some() || self.scripts.has_dialog() || Popup::is_any_open(ctx);
+            call.answer(&mut self.editor, &self.synthesis, busy);
+        }
+    }
     pub fn new(cc: &eframe::CreationContext<'_>, path: Option<PathBuf>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         ui::theme::install(&cc.egui_ctx);
@@ -132,8 +150,11 @@ impl App {
             }
         };
         preferences.apply(&cc.egui_ctx);
-        cc.egui_ctx
-            .options_mut(|options| options.zoom_with_keyboard = false);
+        cc.egui_ctx.options_mut(|options| {
+            options.zoom_with_keyboard = false;
+            #[cfg(not(target_os = "macos"))]
+            options.quit_shortcuts.clear();
+        });
         let last_preferences =
             serde_json::to_string_pretty(&preferences).expect("valid interface preferences");
         let mut app = Self {
@@ -181,6 +202,7 @@ impl App {
             allow_close: false,
             status: String::new(),
             context: cc.egui_ctx.clone(),
+            bridge: Default::default(),
             settings_path,
             last_layout: String::new(),
             last_preferences,
@@ -406,6 +428,7 @@ impl eframe::App for App {
             self.preferences.voice_accent
         });
         let ctx = ui.ctx().clone();
+        self.poll_agent_bridge(&ctx);
         ui::instruments::rewrite::poll(self,&ctx);
         if let Some(provider) = self.rocoflex.poll(&self.preferences.rocoflex, &ctx) {
             self.synthesis.set_rocoflex_provider(provider);

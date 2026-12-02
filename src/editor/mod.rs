@@ -48,6 +48,7 @@ pub struct SelectionState {
     pub groups:BTreeSet<(EntityId,EntityId)>,
 }
 pub struct Editor {
+    pub instance: EntityId,
     pub project: Project,
     pub track: EntityId,
     pub reference: Option<EntityId>,
@@ -72,6 +73,7 @@ impl Editor {
         let reference = track.visible_references().next().map(|r| r.id);
         let track_id=track.id;
         Self {
+            instance: new_id(),
             track: track.id,
             reference,
             project,
