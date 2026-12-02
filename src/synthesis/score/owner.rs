@@ -95,8 +95,13 @@ impl ExplicitScore {
         let language = lexicon.language(input)?;
         let transpose=crate::synthesis::parameters::transpose(&input.voice)?;
         let mut sources = Vec::new();
+        let mut barriers=Vec::new();
         for note in &input.notes {
             if options::muted(&note.attributes)? {
+                if let Some(begin)=note.onset.0.checked_add(input.content_offset.0)
+                    && let Some(end)=begin.checked_add(note.duration) && end>begin {
+                    barriers.push((seconds_at(&input.tempo,GlobalBlick(begin))?,seconds_at(&input.tempo,GlobalBlick(end))?));
+                }
                 continue;
             }
             options::validate_note(note, family)?;
@@ -117,6 +122,7 @@ impl ExplicitScore {
             sources.push((begin, end, note));
         }
         sources.sort_by_key(|(begin, _, note)| (*begin, note.id));
+        let barriers=super::gaps::merge_barriers(barriers);
         if sources.windows(2).any(|pair| pair[0].1 > pair[1].0) {
             return Err(VoiceError::new(
                 "Overlapping notes within one synthesis owner are not supported",
@@ -142,7 +148,8 @@ impl ExplicitScore {
             visible_end_seconds,
             notes: Vec::new(),
         };
-        let mut previous_time = if family == VoiceFamily::Sv1 {
+        let native_clock=matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2);
+        let mut previous_time = if native_clock {
             start_seconds
         } else {
             quantized_seconds(start_seconds)?
@@ -153,9 +160,9 @@ impl ExplicitScore {
             let super::pronunciation::ResolvedNote { language: note_language, placeholder_language, syllables, kind, error, xsampa,.. } = pronunciation;
             let begin_seconds = seconds_at(&input.tempo, GlobalBlick(begin))?;
             let end_seconds = seconds_at(&input.tempo, GlobalBlick(end))?;
-            let begin_time = if family == VoiceFamily::Sv1 {begin_seconds} else {quantized_seconds(begin_seconds)?};
-            let end_time = if family == VoiceFamily::Sv1 {end_seconds} else {quantized_seconds(end_seconds)?};
-            let (duration_seconds, gap_seconds) = if family == VoiceFamily::Sv1 {
+            let begin_time = if native_clock {begin_seconds} else {quantized_seconds(begin_seconds)?};
+            let end_time = if native_clock {end_seconds} else {quantized_seconds(end_seconds)?};
+            let (duration_seconds, gap_seconds) = if native_clock {
                 (
                     end_seconds - begin_seconds,
                     begin_seconds - previous_end_seconds,
@@ -186,9 +193,14 @@ impl ExplicitScore {
                 &note.musical_type,
                 &note.attributes,
             ).map_err(VoiceError::new)?;
-            if gap_seconds > 0.0 {
+            let absorbed=family==VoiceFamily::Sv2 && kind!=2
+                && !matches!(note.lyrics.trim(),"-"|"ー")
+                && !super::gaps::blocked(&barriers,previous_end_seconds,begin_seconds)
+                && super::gaps::absorb(&mut score.notes,gap_seconds);
+            if gap_seconds > 0.0 && !absorbed {
 
                 score.notes.push(ScoreNote {
+                    leading_gap_seconds: 0.0,
                     source_note_id: None,
                     note_error: None,
                     retake_seeds: Default::default(),
@@ -202,6 +214,7 @@ impl ExplicitScore {
 
                     pitch: if family != VoiceFamily::Sv1 {pitch} else {previous_pitch},
                     phones: vec![ScorePhone {
+                        separator:false,
                         vocoder_token:None,
                         xsampa:false,
                         language: language.id().to_owned(),
@@ -228,8 +241,13 @@ impl ExplicitScore {
             if parts == 0 || (kind != 2 && syllables.iter().any(Vec::is_empty)) {
                 return Err(VoiceError::new(format!("Note {} has no phonemes", note.id)));
             }
-            for (part_index, tokens) in syllables.into_iter().enumerate() {
+            for (part_index, mut tokens) in syllables.into_iter().enumerate() {
+                if absorbed && part_index==0 {
+                    let separator=super::gaps::separator(&tokens[0].language);
+                    tokens.insert(0,separator);
+                }
                 score.notes.push(ScoreNote {
+                    leading_gap_seconds: if absorbed && part_index==0 {gap_seconds}else{0.0},
                     source_note_id: Some(note.id),
                     note_error: error.clone(),
                     retake_seeds: Some(super::retakes::note_seeds(note, family)?),

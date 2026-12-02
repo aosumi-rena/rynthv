@@ -21,6 +21,8 @@ pub struct Note {
     pub automatic_articulations: bool,
     #[serde(default)]
     pub articulations: Vec<String>,
+    #[serde(skip)]
+    pub encoded_articulations: [f32;16],
     #[serde(default = "one")]
     pub vibrato_depth: f32,
     #[serde(default)]
@@ -72,7 +74,7 @@ pub fn records(notes: &[Note]) -> Result<Vec<Record>> {
             return fail("Invalid instrument ensemble spread");
         }
         super::super::direction::index(&note.direction)?;
-        super::super::articulation::features(&note.articulations)?;
+        super::super::articulation::validate(&note.articulations)?;
         if !note.vibrato_depth.is_finite() || !(0.0..=2.0).contains(&note.vibrato_depth)
             || !note.vibrato_frequency.is_finite() || !(-1.0..=1.0).contains(&note.vibrato_frequency)
             || note.vibrato_hz.is_some_and(|hz| !hz.is_finite() || !(4.0..=8.0).contains(&hz))
@@ -140,7 +142,7 @@ pub fn basic(recs: &[Record], width: usize, notes: &[Note]) -> Tensor {
             a[i*width+width-5+direction]=1.;
         }
         if width == 29 && let Some(note) = r.note {
-            let flags = super::super::articulation::features(&notes[note].articulations).unwrap();
+            let flags = notes[note].encoded_articulations;
             a[i * width + 3..i * width + 19].copy_from_slice(&flags);
         }
     }

@@ -1,20 +1,12 @@
-pub fn features(names: &[String]) -> Result<[f32; 16], String> {
-    let mut result = [0.0; 16];
+pub const NAMES:[&str;26]=["Staccato","Tenuto","Accent","Slur","Portamento","Tremolo","Breath","Harmonics","Scoop","Doit","Fall","Open","Stopped","Straight","Cup","Stem","Senza Sordino","Con Sordino","Arco","C. Legno","Pizz.","Bridge","Center","Fingerb.","Trill Major","Trill Minor"];
+
+pub fn validate(names:&[String])->Result<(),String> {
     for name in names {
-        let (channel, value) = match name.as_str() {
-            "Slur" => (0, 1.0),
-            "Accent" => (1, 1.0),
-            "Staccato" => (2, 1.0),
-            "Tenuto" => (3, 1.0),
-            "Trill Minor" => (4, 1.0),
-            "Trill Major" => (4, 2.0),
-            "Tremolo" => (5, 1.0),
-            "Fall" => (6, 1.0),
-            "Breath" => (7, 1.0),
-            "Harmonics" => (11, 1.0),
-            _ => return Err(format!("Unsupported instrument articulation: {name}")),
-        };
-        result[channel] = value;
+        if !NAMES.contains(&name.as_str()) {return Err(format!("Unknown instrument articulation: {name}"));}
     }
-    Ok(result)
+    Ok(())
+}
+
+pub fn needs_technique_auxiliary(name:&str)->bool {
+    !matches!(name,"Slur"|"Accent"|"Staccato"|"Tenuto"|"Trill Minor"|"Trill Major"|"Tremolo"|"Fall"|"Breath"|"Harmonics")
 }

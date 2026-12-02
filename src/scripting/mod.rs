@@ -31,7 +31,7 @@ pub fn initialize(engine:&mut Engine,context:&Value)->Result<(),String> {
         ("pitch controls",include_str!("pitch_controls.js")),("automation",include_str!("automation.js")),
         ("project",include_str!("project.js")),("selection",include_str!("selection.js")),
         ("navigation",include_str!("navigation.js")),("widgets",include_str!("widgets.js")),
-        ("host",include_str!("host.js")),("instrument controls",include_str!("instrument.js")),("Lua adapter",include_str!("lua.js")),
+        ("host",include_str!("host.js")),("instrument controls",include_str!("instrument.js")),("editor controls",include_str!("editor_commands.js")),("Lua adapter",include_str!("lua.js")),
         ("API argument contracts",include_str!("arity.js"))] {engine.eval(source,name)?;}
     Ok(())
 }

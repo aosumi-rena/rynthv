@@ -115,7 +115,7 @@ pub(super) fn expand(spec: ExpansionSpec, input: &ExpansionInput<'_>) -> Result<
     })
 }
 
-fn fill_position(output: &mut [f32], position: u32, duration: u32) {
+pub(super) fn fill_position(output: &mut [f32], position: u32, duration: u32) {
     let relative = if duration > 1 {
         position as f32 / (duration - 1) as f32
     } else {

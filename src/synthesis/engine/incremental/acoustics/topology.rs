@@ -88,7 +88,10 @@ fn boundaries(notes: &[FrontendNote]) -> Result<Vec<usize>> {
 }
 
 fn same_note(now: &FrontendNote, old: &FrontendNote) -> bool {
-    now.phones == old.phones
+    now.leading_gap_seconds == old.leading_gap_seconds
+        && now.gap_prefix == old.gap_prefix
+        && now.gap_suffix == old.gap_suffix
+        && now.phones == old.phones
         && now.pitch == old.pitch
         && now.pitch_offset == old.pitch_offset
         && now.duration_seconds == old.duration_seconds
@@ -113,7 +116,9 @@ fn same_record(now: &DurationRecord, old: &DurationRecord) -> bool {
         && now.note.duration_seconds == old.note.duration_seconds
         && now.note.pitch == old.note.pitch
         && now.phones.iter().zip(&old.phones).all(|(a, b)| {
-            a.language == b.language
+            a.separator == b.separator
+                && a.xsampa == b.xsampa
+                && a.language == b.language
                 && a.token == b.token
                 && a.onset_offset_seconds == b.onset_offset_seconds
         })

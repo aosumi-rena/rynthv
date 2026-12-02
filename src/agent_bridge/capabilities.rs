@@ -31,6 +31,38 @@ const fn action(
     }
 }
 const ACTIONS: &[Action] = &[
+    action(
+        "query",
+        "get_audio_tempo",
+        "Read saved audio tempo and page through beat positions in source seconds.",
+        TRACK,
+        PAGE,
+        &[],
+    ),
+    action(
+        "query",
+        "get_instrument_articulations",
+        "Page through articulations declared by the selected instrument.",
+        TRACK,
+        PAGE,
+        &[],
+    ),
+    action(
+        "query",
+        "get_group",
+        "Inspect a group reference and its sharing status.",
+        GROUP,
+        &[],
+        &["unlink_group"],
+    ),
+    action(
+        "command",
+        "unlink_group",
+        "Make one shared group reference independent.",
+        GROUP,
+        &[],
+        &[],
+    ),
     action("query", "ping", "Check the running editor.", &[], &[], &[]),
     action(
         "query",

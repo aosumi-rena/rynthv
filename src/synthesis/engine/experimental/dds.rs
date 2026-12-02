@@ -143,7 +143,7 @@ fn signature(tree:&PreparedTree)->Result<[u8;32]> {
 }
 
 pub(super) fn synthesize(voice:&PreparedVoice,identity:Option<u64>,input:&OwnerInput,phrase:&PreparedPhrase,c:&DdsControls,mut checkpoint:&mut dyn FnMut(super::super::RenderStage)->Result<()>)->Result<super::RenderResult> {
-    if !voice.speakers.is_empty() || phrase.unison.count>1 {
+    if !voice.speakers.is_empty() || phrase.unison.requires_members() {
         return super::super::ensemble::synthesize_with(voice,identity,phrase,checkpoint,|v,i,p,stage|synthesize(v,i,input,p,c,stage));
     }
     let mut acoustic=super::super::acoustics::synthesize_acoustics(voice,identity,phrase,&mut checkpoint)?;

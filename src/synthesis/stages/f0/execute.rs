@@ -95,6 +95,8 @@ impl F0Stage<'_> {
         let positions = as_u32(&note_features.frame_positions)?;
         let expanded = self.features.expand_encoding(
             &FrameFeatureInputs {
+                frontend: &self.frontend,
+                source_notes: &notes,
                 notes: &normalized_notes,
                 style: Some(&fixed_style),
                 encoding: &prepared.encoding,
@@ -122,11 +124,8 @@ impl F0Stage<'_> {
                 .ok_or_else(|| VoiceError::new("F0 feature network lacks its source head"))?
         };
         let mut modulation = request.modulation.to_vec();
-        let mut syllables = Vec::with_capacity(notes.len());
-        let mut cursor = 0;
-        for (((note, modulation), &count), &transpose) in notes
-            .iter()
-            .zip(&mut modulation)
+        for ((modulation, &count), &transpose) in modulation
+            .iter_mut()
             .zip(&note_features.frame_counts)
             .zip(prepared.transpose.iter())
         {
@@ -134,6 +133,20 @@ impl F0Stage<'_> {
                 return Err(VoiceError::new("F0 note/control frame count differs"));
             }
             modulation.transpose = transpose;
+        }
+        let gap_parts=super::frontend::gap_parts::prepare(&notes)?;
+        if let Some(parts)=&gap_parts {
+            modulation=parts.iter().map(|part| {
+                let mut value=modulation[part.source].clone();value.frames=part.frames;value
+            }).collect();
+        }
+        let frame_notes:Vec<_>=match &gap_parts {
+            Some(parts)=>parts.iter().map(|p|(&p.note,p.frames)).collect(),
+            None=>notes.iter().zip(&note_features.frame_counts).map(|(n,&f)|(n,f)).collect(),
+        };
+        let mut syllables = Vec::with_capacity(frame_notes.len());
+        let mut cursor = 0;
+        for (note,count) in frame_notes {
             let end = cursor + count;
             if cursor < frame_range.end && end > frame_range.start {
                 if cursor < frame_range.start || end > frame_range.end {

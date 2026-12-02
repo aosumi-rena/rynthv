@@ -23,7 +23,7 @@ pub fn synthesize(
     phrase: &PreparedPhrase,
     mut checkpoint: impl FnMut(RenderStage) -> Result<()>,
 ) -> Result<RenderResult> {
-    if !voice.speakers.is_empty() || phrase.unison.count>1 {
+    if !voice.speakers.is_empty() || phrase.unison.requires_members() {
         return super::ensemble::synthesize(voice, duration_identity, phrase, checkpoint);
     }
     synthesize_member(voice, duration_identity, phrase, &mut checkpoint)
@@ -45,7 +45,7 @@ pub fn synthesize_host_pitch(
     mut sampler: impl FnMut(super::DdsPitchClock) -> Result<Vec<Option<f32>>>,
 ) -> Result<RenderResult> {
     if voice.family != crate::synthesis::voice::VoiceFamily::Sv1
-        || !voice.speakers.is_empty() || phrase.unison.count>1 || phrase.pitch_controls.is_some()
+        || !voice.speakers.is_empty() || phrase.unison.requires_members() || phrase.pitch_controls.is_some()
     {
         return Err(crate::synthesis::voice::VoiceError::new("Host pitch mode requires single Sv1 with no competing curve source"));
     }

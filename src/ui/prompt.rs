@@ -8,6 +8,10 @@ pub enum Choice {
     Save,
 }
 
+pub(crate) fn form_frame() -> Frame {
+    Frame::new().fill(Color32::from_rgb(61, 59, 64)).corner_radius(4).inner_margin(24)
+}
+
 pub(super) fn action_button(
     ui: &mut Ui,
     button: Button<'_>,
@@ -35,7 +39,7 @@ pub(super) fn action_button(
 pub fn preset_name(ctx:&Context,id:&str,text:&mut String,focus:&mut bool)->Option<bool> {
     let mut answer=None;
     let response=Modal::new(Id::new(id))
-        .frame(Frame::new().fill(Color32::from_rgb(61,59,64)).corner_radius(4).inner_margin(24))
+        .frame(form_frame())
         .show(ctx,|ui|{
             ui.set_width(340.);ui.spacing_mut().item_spacing.y=12.;
             ui.label(RichText::new(crate::i18n::t("保存为新的预设")).font(section_title_font()));

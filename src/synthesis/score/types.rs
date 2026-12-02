@@ -14,6 +14,8 @@ use crate::synthesis::{
 #[serde(deny_unknown_fields)]
 pub struct ScorePhone {
     #[serde(default)]
+    pub separator: bool,
+    #[serde(default)]
     pub xsampa: bool,
     pub language: String,
     pub token: String,
@@ -30,6 +32,8 @@ pub struct ScorePhone {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScoreNote {
+    #[serde(default)]
+    pub leading_gap_seconds: f64,
     #[serde(default)]
     pub source_note_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,6 +183,9 @@ impl ExplicitScore {
                 }
             }
             let frontend = FrontendNote {
+                leading_gap_seconds: note.leading_gap_seconds,
+                gap_prefix: Vec::new(),
+                gap_suffix: 0,
                 phones: note
                     .phones
                     .iter()
@@ -212,6 +219,7 @@ impl ExplicitScore {
                     .iter()
                     .enumerate()
                     .map(|(phone_index,phone)| ExplicitPhone {
+                        separator:phone.separator,
                         xsampa:phone.xsampa,
                         language: phone.language.clone(),
                         token: if silent_variants.contains(&(index,phone_index)) {"sil".into()}else{phone.token.clone()},
@@ -232,7 +240,8 @@ impl ExplicitScore {
             notes.push(frontend);
         }
         let mut counters=std::collections::BTreeMap::<u64,usize>::new();
-        let mut phone_sources:Vec<Vec<_>>=source.iter().map(|note|note.phones.iter().map(|_|{
+        let mut phone_sources:Vec<Vec<_>>=source.iter().map(|note|note.phones.iter().map(|phone|{
+            if phone.separator {return None;}
             note.source_note_id.map(|note_id|{
                 let next=counters.entry(note_id).or_default();let phone_index=*next;*next+=1;
                 PhoneSource{note_id,phone_index}

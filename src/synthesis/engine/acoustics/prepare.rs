@@ -96,6 +96,7 @@ pub(super) fn prepare_acoustics_with_host(
                 voice.model("duration")?,&prepared_phrase.records,&duration.prediction,
                 prepared_phrase.voice_parameters.consonant_duration)?;
         }
+        crate::synthesis::score::gaps::publish(&prepared_phrase,&mut duration,voice.model("duration")?)?;
         crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
     }
     if duration

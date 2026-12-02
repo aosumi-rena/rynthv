@@ -86,27 +86,8 @@ impl MandarinLexicon {
 
     fn resolve_word(&self, word: &str) -> Result<Vec<Vec<String>>> {
         let alternatives = self.words.get(word).ok_or_else(|| unknown(word))?;
-        let mut phoneme_readings = Vec::new();
-        for alternative in alternatives {
-            let phones = alternative
-                .iter()
-                .map(|syllable| self.pinyin.syllable(syllable))
-                .collect::<Result<Vec<_>>>()?;
-            if !phoneme_readings.contains(&phones) {
-                phoneme_readings.push(phones);
-            }
-        }
-        if phoneme_readings.len() > 1 {
-            let readings = alternatives
-                .iter()
-                .map(|entry| entry.join(" "))
-                .collect::<Vec<_>>();
-            return Err(VoiceError::new(format!(
-                "Ambiguous Mandarin word {word:?}: {}; provide explicit phonemes or pinyin",
-                readings.join(" / ")
-            )));
-        }
-        phoneme_readings.pop().ok_or_else(|| unknown(word))
+        alternatives.first().ok_or_else(|| unknown(word))?.iter()
+            .map(|syllable| self.pinyin.syllable(syllable)).collect()
     }
 
     fn resolve_phrase(&self, phrase: &str) -> Result<Vec<Vec<String>>> {

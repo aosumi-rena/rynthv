@@ -34,6 +34,7 @@ pub(super) fn prepare(
             voice.model("duration")?,&phrase.records,&current.prediction,
             phrase.voice_parameters.consonant_duration)?;
     }
+    crate::synthesis::score::gaps::publish(phrase,&mut current,voice.model("duration")?)?;
     crate::synthesis::score::phonemes::apply(phrase,&mut current)?;
     let old = &base.duration;
     validate_arrays(&current)?;

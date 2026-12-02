@@ -145,6 +145,10 @@ impl Default for ViewState {
     }
 }
 impl ViewState {
+    pub fn show(&mut self, column: Column) {
+        if !self.columns.contains(&column) { self.toggle(column); }
+        self.focused_panel = Some(column);
+    }
     pub fn toggle(&mut self, column: Column) {
         if self.columns.contains(&column) && self.auto_hidden.contains(&column) {
             self.focused_panel = Some(column);

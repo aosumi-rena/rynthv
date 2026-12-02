@@ -104,6 +104,8 @@ pub struct Entry {
     pub artwork: Option<PathBuf>,
     #[serde(default)]
     pub explicit_vibrato: bool,
+    #[serde(default)]
+    pub articulations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

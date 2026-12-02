@@ -1,4 +1,5 @@
 mod clip;
+pub mod tempo;
 use crate::{app::App, model::*};
 pub use clip::show;
 use eframe::egui::*;

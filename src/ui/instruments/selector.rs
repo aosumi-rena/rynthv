@@ -34,6 +34,10 @@ pub(super) fn card(app: &mut App, ui: &mut Ui) {
         Rect::from_center_size(rect.max - vec2(20.0, 25.0), Vec2::splat(12.0)),
         MUTED,
     );
+    if std::mem::take(&mut app.resource_picker_requested) {
+        app.synthesis.instruments.ensure_scan(ui.ctx());
+        Popup::open_id(ui.ctx(), Popup::menu(&response).get_id());
+    }
     popup(app, &response);
 }
 

@@ -99,34 +99,51 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
     let mut state = ui.ctx().data_mut(|data|data.get_temp::<Selection>(id).unwrap_or_default());
     if state.query != query || state.start != start { state = Selection {query, start, ..Default::default()}; }
     state.index = state.index.min(entries.len()-1);
-    if ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::Escape)) && !state.dismissed {
+    let focused = output.response.has_focus();
+    if focused && ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::Escape)) && !state.dismissed {
         state.dismissed = true; result.handled = true; output.response.request_focus();
     }
     if state.dismissed {
         ui.ctx().data_mut(|data|data.insert_temp(id,state)); return result;
     }
-    if ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
+    if focused && ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
         state.index = (state.index+1)%entries.len(); result.handled = true;
     }
-    if ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
+    if focused && ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
         state.index = (state.index+entries.len()-1)%entries.len(); result.handled = true;
     }
-    let accept = ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::Tab) || i.consume_key(Modifiers::NONE, Key::Enter));
+    let accept = focused && ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::Tab) || i.consume_key(Modifiers::NONE, Key::Enter));
     let mut chosen = accept.then_some(state.index);
-    let height = entries.len() as f32*25.0+12.0;
     let screen=ui.ctx().content_rect();
-    let top=output.response.rect.top().clamp(screen.top(),(screen.bottom()-height).max(screen.top()));
+    let width = 262.0_f32.min(screen.width());
+    let height = (entries.len() as f32*25.0+12.0).min(screen.height());
+    let field = output.response.rect;
+    let mut top = field.top().clamp(screen.top(),(screen.bottom()-height).max(screen.top()));
+    let left = if field.right()+8.0+width <= screen.right() {
+        field.right()+8.0
+    } else if field.left()-8.0-width >= screen.left() {
+        field.left()-8.0-width
+    } else {
+        top = if field.bottom()+8.0+height <= screen.bottom() {field.bottom()+8.0}
+            else {(field.top()-8.0-height).max(screen.top())};
+        field.left().clamp(screen.left(),screen.right()-width)
+    };
     Area::new(id).order(Order::Foreground)
         // Screen-edge constraints must not slide the popup back over the editor.
         .constrain(false)
-        .fixed_pos(pos2(output.response.rect.right()+8.0,top))
+        .fixed_pos(pos2(left,top))
         .show(ui.ctx(), |ui| {
             Frame::popup(ui.style()).show(ui, |ui| {
-                ui.set_min_width(250.0);
-                for (index, entry) in entries.iter().enumerate() {
-                    let label = format!("{}   {}   {}", symbol(entry), category_label(entry), entry.example);
-                    if ui.selectable_label(index == state.index, label).clicked() { chosen = Some(index); }
-                }
+                ui.set_width((width-12.0).max(1.0));
+                ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+                ScrollArea::vertical().max_height((height-12.0).max(1.0)).show(ui, |ui| {
+                    for (index, entry) in entries.iter().enumerate() {
+                        let label = format!("{}   {}   {}", symbol(entry), category_label(entry), entry.example);
+                        let row = ui.selectable_label(index == state.index, &label);
+                        if result.handled && index == state.index {row.scroll_to_me(Some(Align::Center));}
+                        if row.on_hover_text(label).clicked() { chosen = Some(index); }
+                    }
+                });
             });
         });
     if let Some(index) = chosen {

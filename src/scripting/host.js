@@ -24,7 +24,7 @@ var SV={
   QUARTER:705600000,
   getProject(){return __project;},getMainEditor(){return __mainEditor;},getArrangement(){return __arrangement;},
   getPlayback(){return __playback;},
-  getHostInfo(){return {osType:__context.os,osName:__context.osName||__context.os,hostName:'RynthV',hostVersion:'2.3.0',hostVersionNumber:0x020300,languageCode:__context.language};},
+  getHostInfo(){return {osType:__context.os,osName:__context.osName||__context.os,hostName:'RynthV',hostVersion:'2.3.1',hostVersionNumber:0x020301,languageCode:__context.language};},
   getLanguageCode(){return __context.language;},
   T(text){
     if(typeof getTranslations==='function'){const translations=getTranslations(__context.language);if(Array.isArray(translations)){const item=translations.find(p=>p[0]===text);if(item)return item[1];}}

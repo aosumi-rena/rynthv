@@ -152,7 +152,7 @@ impl Dictionary {
         let mut result = Vec::new();
         for token in lyrics.split_whitespace() {
             if self.language == Language::Cantonese && !token.is_ascii() {
-                for reading in self.words.resolve(token)? {
+                for reading in self.words.resolve(token, true)? {
                     result.extend(self.romanized(&reading,coda_l)?);
                 }
             } else {
@@ -257,7 +257,7 @@ impl WordReadings {
         Ok(result)
     }
 
-    pub(super) fn resolve(&self, text: &str) -> Result<Vec<String>> {
+    pub(super) fn resolve(&self, text: &str, default_reading: bool) -> Result<Vec<String>> {
         let mut rest = text;
         let mut result = Vec::new();
         while !rest.is_empty() {
@@ -270,7 +270,7 @@ impl WordReadings {
                 .max()
                 .ok_or_else(|| unknown(rest))?;
             let readings = &self.entries[&rest[..end]];
-            if readings.len() != 1 {
+            if !default_reading && readings.len() != 1 {
                 return Err(VoiceError::new(format!(
                     "{:?} 有多个读音，请使用注音或显式音素",
                     &rest[..end]

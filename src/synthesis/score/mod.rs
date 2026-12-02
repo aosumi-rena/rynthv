@@ -1,4 +1,5 @@
 mod context;
+pub(crate) mod gaps;
 mod automation;
 mod lyrics;
 mod options;

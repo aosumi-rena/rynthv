@@ -63,7 +63,9 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("导入音频…"), "", true) {
                 app.import_audio(None, &ctx);
             }
-            item(ui, crate::i18n::t("导出音频"), "", false);
+            if item(ui, crate::i18n::t("导出音频"), "", true) {
+                app.view.show(Column::Render);
+            }
         });
         ui.menu_button(crate::i18n::t("编辑"), |ui| {
             if item(
@@ -138,14 +140,24 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("降低八度"), "Ctrl+↓", edit::can_transpose(app)) {
                 edit::transpose(app, false);
             }
-            item(ui, crate::i18n::t("智能量化"), "", false);
-            item(ui, crate::i18n::t("解除组链接"), "", false);
+            if item(ui, crate::i18n::t("智能量化"), "", selected&&!app.editor.is_editing()) {
+                super::smart_quantize::open(app);
+            }
+            if item(ui, crate::i18n::t("解除组链接"), "", app.editor.can_unlink_groups()) {
+                app.editor.unlink_groups();
+            }
+            let split = app.editor.unison_split_count().is_ok_and(|n| n > 1)
+                && app.voice_inventory().and_then(|v|v.configuration.as_ref())
+                    .is_some_and(|c|c.family == crate::synthesis::voice::VoiceFamily::Sv2);
+            if item(ui, crate::i18n::t("Split Unison into Tracks"), "", split) {
+                super::unison_split::open(app);
+            }
         });
         ui.menu_button(crate::i18n::t("自动处理"), |ui| {
-            item(ui, crate::i18n::t("装饰所选音符"), "", false);
+            if item(ui,crate::i18n::t("Ornament Selected Notes"),"",!app.editor.selected.is_empty()&&!app.editor.is_editing()&&!app.editor.current_track().is_instrument()){super::ornament::open(app); }
             super::retakes::commands(app, ui);
             item(ui, crate::i18n::t("从音频提取音符"), "", false);
-            item(ui, crate::i18n::t("检测曲速"), "", false);
+            if item(ui,crate::i18n::t("检测曲速"),"",super::instrumental::tempo::enabled(app)) {super::instrumental::tempo::start(app,&ctx);}
         });
         ui.menu_button(crate::i18n::t("项目"), |ui| {
             if item(ui, crate::i18n::t("添加歌声音轨…"), "", true) {
@@ -164,7 +176,11 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 let id = app.editor.add_instrumental_track();
                 app.import_audio(Some(id), &ctx);
             }
-            item(ui, crate::i18n::t("设置歌声"), "", false);
+            let label = if app.editor.current_track().is_instrument() { "Select Instrument" } else { "设置歌声" };
+            if item(ui, crate::i18n::t(label), "", !app.editor.current_track().is_instrumental()) {
+                app.view.show(Column::Voice);
+                app.resource_picker_requested = true;
+            }
         });
         ui.menu_button(crate::i18n::t("走带控制"), |ui| {
             if item(ui, crate::i18n::t("播放 / 暂停"), "Space", true) {

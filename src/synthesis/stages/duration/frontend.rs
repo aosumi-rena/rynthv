@@ -12,6 +12,8 @@ const FRONTEND_TYPE: [u8; 16] = [
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ExplicitPhone {
     #[serde(default)]
+    pub separator: bool,
+    #[serde(default)]
     pub xsampa: bool,
     pub language: String,
     pub token: String,
@@ -218,8 +220,12 @@ pub fn postprocess_controlled(
         return Err(VoiceError::new("Invalid consonant duration conditions"));
     }
     let adjustment=(1.0+control.clamp(-0.9,0.9)).ln();
-    let biases:Vec<_>=prediction.impulse_values.iter().map(|&value|if value>0.0 {adjustment}else{0.0}).collect();
-    postprocess_biased(tree,records,&sv2_allocation_scalars(&prediction.scalars),FRONTEND_TYPE,Some(&biases))
+    let indices=super::separators::indices(records);
+    let biases:Vec<_>=indices.iter().map(|&i|if prediction.impulse_values[i]>0.0 {adjustment}else{0.0}).collect();
+    let scalars:Vec<_>=indices.iter().map(|&i|prediction.scalars[i]).collect();
+    let filtered=super::separators::filtered(records);
+    let allocated=postprocess_biased(tree,&filtered,&sv2_allocation_scalars(&scalars),FRONTEND_TYPE,Some(&biases))?;
+    super::separators::allocations(records,allocated)
 }
 
 fn postprocess_biased(

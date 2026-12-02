@@ -3,8 +3,11 @@ mod network;
 mod pcm;
 mod pipeline;
 mod prepare;
+mod ensemble;
+mod dispatch;
 
-pub use cursor::Cursor;
+use cursor::SingleCursor;
+pub use dispatch::{Cursor, PreparedRender};
 pub use network::Network;
 pub use prepare::prepare;
 
@@ -18,14 +21,14 @@ use network::PreparedFrames;
 use pcm::PcmStore;
 use std::{ops::Range, sync::OnceLock, time::Instant};
 
-pub struct PreparedRender {
+pub struct SingleRender {
     acoustic: PreparedRenderAcoustics,
     pcm: PcmStore,
     pitch: PitchTrack,
     timbre_frames: OnceLock<PreparedFrames>,
 }
 
-impl PreparedRender {
+impl SingleRender {
     pub fn phoneme_track(&self)->crate::synthesis::rendered::PhonemeTrack {
         crate::synthesis::rendered::PhonemeTrack::new(&self.acoustic.prepared.phrase,&self.acoustic.duration)
     }

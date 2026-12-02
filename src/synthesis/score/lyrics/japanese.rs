@@ -6,6 +6,7 @@ pub(super) struct Japanese {
     phones: PhoneTable,
     kana: HashMap<char, String>,
     words: WordReadings,
+    fricatives: std::collections::HashSet<String>,
 }
 
 impl Japanese {
@@ -34,6 +35,8 @@ impl Japanese {
             phones,
             kana,
             words,
+            fricatives: catalog.for_language(crate::model::Language::Japanese)
+                .filter(|p|p.category == "fricative").map(|p|p.symbol.clone()).collect(),
         })
     }
 
@@ -51,7 +54,7 @@ impl Japanese {
             {
                 result.extend(self.resolve_kana(token)?);
             } else {
-                for reading in self.words.resolve(token)? {
+                for reading in self.words.resolve(token, false)? {
                     result.extend(self.resolve_kana(&reading)?);
                 }
             }
@@ -104,7 +107,13 @@ impl Japanese {
                 };
                 chars.next();
             }
-            pending.extend(self.phones.get(&romanized)?);
+            let phones = self.phones.get(&romanized)?;
+            if let Some(first) = phones.first().filter(|p|self.fricatives.contains(*p)) {
+                for closure in &mut pending {
+                    if closure == "cl" { closure.clone_from(first); }
+                }
+            }
+            pending.extend(phones);
             result.push(std::mem::take(&mut pending));
         }
         if !pending.is_empty() {

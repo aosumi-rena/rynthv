@@ -56,9 +56,34 @@ fn launch(path:PathBuf,context:Value,wake:impl Fn()+Send+Clone+'static,metadata:
     Ok(Job{events,commands,cancel})
 }
 fn validate_info(info:&Value)->Result<(),String>{
-    if info["minEditorVersion"].as_u64().is_some_and(|v|v>0x020300){return Err("Script requires a newer scripting API".into());}
+    if info["minEditorVersion"].as_u64().is_some_and(|v|v>0x020301){return Err("Script requires a newer scripting API".into());}
     if info["name"].as_str().is_none_or(|s|s.trim().is_empty()){return Err("Script has no name".into());}
     if info["type"].as_str().is_some_and(|v|v!="SidePanelSection"&&!v.is_empty()){return Err("Unknown script type".into());}Ok(())
 }
 #[derive(Clone)]
 pub struct Entry{pub path:PathBuf,pub name:String,pub category:String,pub panel:bool,pub error:Option<String>}
+pub fn inspect(path:&std::path::Path,language:&str)->Result<Value,String>{
+    let project=crate::model::Project::default();
+    inspect_context(path,&json!({"project":super::snapshot::encode(&project)?,"language":language,
+        "track":project.tracks[0].id.to_string(),"reference":project.tracks[0].main_ref.id.to_string(),
+        "selected":[],"groups":[],"pitchControls":[],"points":{},"revision":"0","fileName":"",
+        "os":if cfg!(windows){"Windows"}else if cfg!(target_os="macos"){"macOS"}else{"Linux"}}))
+}
+fn inspect_context(path:&std::path::Path,context:&Value)->Result<Value,String>{
+    let mut clipboard=String::new();
+    let mut engine=Engine::new(Arc::new(AtomicBool::new(false)),move|text|{
+        let value:Value=serde_json::from_str(text).map_err(|e|e.to_string())?;
+        let method=value["method"].as_str().ok_or("Invalid script request")?;
+        let args=value["args"].as_array().ok_or("Invalid script arguments")?;
+        let value=if let Some(value)=super::local::request(method,args){value?}else{match method{
+            "playback.status"=>json!({"seconds":0.,"status":"stopped"}),
+            "clipboard.get"=>json!(clipboard),
+            "clipboard.set"=>{clipboard=args.first().and_then(Value::as_str).ok_or("Invalid clipboard text")?.into();Value::Null},
+            _=>return Err(format!("Headless metadata inspection cannot access {method}")),
+        }};
+        Ok(json!({"value":value}).to_string())
+    })?;
+    initialize(&mut engine,context)?;engine.load(&source(path)?,path)?;
+    let info:Value=serde_json::from_str(&engine.eval("JSON.stringify(getClientInfo())","getClientInfo")?).map_err(|e|e.to_string())?;
+    validate_info(&info)?;Ok(info)
+}

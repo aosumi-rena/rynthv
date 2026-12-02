@@ -1,4 +1,4 @@
-use super::{Network, PreparedRender, network::Stream, pcm::Segment, pipeline};
+use super::{Network, SingleRender, network::Stream, pcm::Segment, pipeline};
 use crate::synthesis::{
     audio::RenderedAudio,
     engine::{PcmComponents, RenderStage},
@@ -8,7 +8,7 @@ use crate::synthesis::{
 };
 use std::time::Instant;
 
-pub struct Cursor<'network, 'tree> {
+pub struct SingleCursor<'network, 'tree> {
     timbre: Stream<'network, 'tree>,
     vocoder: pipeline::Pipeline,
     segment: Segment,
@@ -19,7 +19,7 @@ pub struct Cursor<'network, 'tree> {
     pending_offset: usize,
 }
 
-impl Cursor<'_, '_> {
+impl SingleCursor<'_, '_> {
     pub fn is_finished(&self) -> bool {
         self.segment.is_finished()
     }
@@ -29,14 +29,14 @@ impl Cursor<'_, '_> {
     }
 }
 
-impl PreparedRender {
+impl SingleRender {
 
     pub fn start<'network, 'tree>(
         &self,
         network: &'network Network<'tree>,
         voice: &'tree PreparedVoice,
         seconds: f64,
-    ) -> Result<Option<Cursor<'network, 'tree>>> {
+    ) -> Result<Option<SingleCursor<'network, 'tree>>> {
         let Some(plan) = self.pcm.start_plan(seconds) else {
             return Ok(None);
         };
@@ -71,7 +71,7 @@ impl PreparedRender {
         let vocoder = pipeline::Pipeline::new(voice.shared_model("vocoder")?,effects,
             voice.family==crate::synthesis::voice::VoiceFamily::Sv2Compatible,
             voice.family==crate::synthesis::voice::VoiceFamily::Sv1,seeds)?;
-        Ok(Some(Cursor {
+        Ok(Some(SingleCursor {
             timbre,
             vocoder,
             segment: self.pcm.segment(plan),
@@ -85,7 +85,7 @@ impl PreparedRender {
 
     pub fn advance(
         &mut self,
-        cursor: &mut Cursor<'_, '_>,
+        cursor: &mut SingleCursor<'_, '_>,
         max_frames: usize,
         mut checkpoint: impl FnMut(RenderStage) -> Result<()>,
     ) -> Result<Vec<RenderedAudio>> {
@@ -144,7 +144,7 @@ impl PreparedRender {
 
     fn publish_output(
         &mut self,
-        cursor: &mut Cursor<'_, '_>,
+        cursor: &mut SingleCursor<'_, '_>,
         output: pipeline::Output,
     ) -> Result<Vec<RenderedAudio>> {
         self.acoustic.timings.vocoder_ms += output.elapsed_ms;

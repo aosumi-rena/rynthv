@@ -30,6 +30,12 @@ impl Editor {
         if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == id)
             && let Some(instrumental) = &mut track.instrumental
         {
+            if instrumental.clip.as_ref().map(|c|&c.path)!=clip.as_ref().map(|c|&c.path)
+                && let Some(audio)=track.main_ref.extra.get_mut("audio").and_then(serde_json::Value::as_object_mut) {
+                audio.insert("bpm".into(),serde_json::json!(0.));
+                audio.insert("alternativeBPMs".into(),serde_json::json!([]));
+                audio.insert("beatLocations".into(),serde_json::json!([]));
+            }
             if instrumental.clip.is_none() || clip.is_none() {
                 let position=clip.as_ref().map_or(0.0,|c|c.onset_seconds);
                 track.main_ref.blick_offset=self.project.time.position_at(position);

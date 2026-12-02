@@ -5,6 +5,12 @@ use serde_json::{Value,json};
 pub(super) fn request(app:&mut App,state:&mut State,running:&mut Running,ctx:&Context,method:&str,args:&[Value])->Result<Value,String>{
     let arg=|i:usize|args.get(i).ok_or_else(||"Missing script argument".to_owned());
     match method{
+        "editor.command"=>{
+            if running.project!=app.editor.project.uuid{return Err("The script's project is no longer open".into());}
+            let value=super::editor_commands::request(app,args)?;
+            if value.get("context").is_some(){running.revision=app.editor.revision;running.baseline=rynthv::scripting::snapshot::encode(&app.editor.project)?;}
+            Ok(value)
+        },
         "commit"=>{
             let value=arg(0)?;
             let revision=args.get(2).and_then(Value::as_str).and_then(|v|v.parse::<u64>().ok()).ok_or("Missing script revision")?;

@@ -5,6 +5,7 @@ mod ensemble;
 pub(crate) use effects::room::{apply_link as link_room_settings,linked as room_settings_linked};
 mod controls;
 mod smart;
+pub(crate) use smart::articulations as effective_articulations;
 pub mod articulation;
 pub use articulation::toolbar as articulation_toolbar;
 mod manager;
@@ -47,7 +48,7 @@ pub fn icon(column: Column) -> Icon {
         _ => column.icon(),
     }
 }
-fn current(app: &App) -> Option<&crate::synthesis::instruments::Entry> {
+pub(crate) fn current(app: &App) -> Option<&crate::synthesis::instruments::Entry> {
     app.synthesis
         .instruments
         .for_track(app.editor.current_track())

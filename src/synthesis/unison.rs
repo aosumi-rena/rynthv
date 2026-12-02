@@ -38,6 +38,7 @@ pub struct SeatingPlan {
 }
 
 impl UnisonSettings {
+    pub fn requires_members(&self) -> bool { self.count > 1 || self.full_size > 1 }
     pub fn from_input(input: &VoiceInput) -> Result<Self> {
 
         Self::from_voice(input.instance_options.get("voice"))
@@ -69,7 +70,7 @@ impl UnisonSettings {
     }
 
     pub fn member_phrase(&self, phrase: &PreparedPhrase, index: usize) -> Result<PreparedPhrase> {
-        if index>=self.count {return Err(VoiceError::new("齐唱成员编号超出范围"))}
+        if index>=self.full_size.max(self.count) {return Err(VoiceError::new("齐唱成员编号超出范围"))}
         let mut member=phrase.clone();
         let offset=(index as u32).wrapping_mul(7919);
         if offset!=0 {

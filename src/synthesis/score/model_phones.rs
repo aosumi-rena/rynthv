@@ -20,6 +20,7 @@ pub(super) fn materialize(
             let global=token.strip_prefix("xsampa:");
             let stored=global.unwrap_or(&token);
             phones.push(ScorePhone {
+                separator:false,
                 xsampa:global.is_some(),
                 language: language.id().to_owned(),
                 token: if missing { "sil".into() } else { stored.to_owned() },
