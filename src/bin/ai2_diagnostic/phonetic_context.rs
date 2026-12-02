@@ -29,6 +29,9 @@ pub(super) fn run(
     let mut notes = notes
         .iter()
         .map(|n| FrontendNote {
+            leading_gap_seconds: 0.0,
+            gap_prefix: Vec::new(),
+            gap_suffix: 0,
             phones: n.phones.clone(),
             pitch: n.pitch,
             pitch_offset: 0.0,

@@ -37,6 +37,8 @@ fn chosen(app: &App, name: &str) -> bool {
 }
 fn enabled(app: &App, name: &str) -> bool {
     if app.editor.is_editing() || app.editor.selected.is_empty() { return false; }
+    if !super::current(app).is_some_and(|entry| entry.articulations.iter()
+        .any(|v|v==name || name=="Trill" && v.starts_with("Trill "))) {return false;}
     let notes = app.editor.notes();
     notes.iter().enumerate().any(|(i, note)| {
         if !app.editor.selected.contains(&note.id) { return false; }

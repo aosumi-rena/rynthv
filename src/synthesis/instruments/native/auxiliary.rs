@@ -43,7 +43,7 @@ pub fn timing_input(notes:&[Note],records:&[Record],embedded:&Tensor)->Result<Te
     let mut data=vec![0.;records.len()*528];
     for (row,record) in records.iter().enumerate() {
         if let Some(note)=record.note {
-            data[row*528..row*528+16].copy_from_slice(&super::super::articulation::features(&notes[note].articulations)?);
+            data[row*528..row*528+16].copy_from_slice(&notes[note].encoded_articulations);
             data[row*528+16..(row+1)*528].copy_from_slice(&embedded.data[row*512..(row+1)*512]);
         }
     }

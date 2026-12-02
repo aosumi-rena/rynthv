@@ -66,13 +66,16 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
     let painter = painter.with_clip_rect(visible);
     let error = app.synthesis.instrumentals.error(&clip.path);
     let asset = app.synthesis.instrumentals.asset(&clip.path);
-    let title = if error.is_some() {
+    let mut title = if error.is_some() {
         crate::lformat!("{} · 加载失败", clip.name())
     } else if asset.is_none() {
         crate::lformat!("{} · 加载中…", clip.name())
     } else {
         clip.name().to_owned()
     };
+    if let Some(bpm)=track.main_ref.extra.get("audio").and_then(|a|a.get("bpm")).and_then(serde_json::Value::as_f64).filter(|v|v.is_finite()&&*v>0.) {
+        title.push_str(&format!("   {bpm:.2} BPM"));
+    }
     painter.text(
         pos2(visible.left() + 6.0, region.top() + 4.0),
         Align2::LEFT_TOP,

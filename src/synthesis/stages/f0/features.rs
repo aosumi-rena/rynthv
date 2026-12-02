@@ -5,6 +5,7 @@ mod phones;
 mod phonetic_prepare;
 mod project;
 mod rows;
+mod gap_frames;
 pub mod phonetic_context;
 #[cfg(feature="acoustic-diagnostic")]
 pub mod diagnostic;
@@ -71,6 +72,8 @@ pub struct FeatureEncoding {
 }
 
 pub struct FrameFeatureInputs<'a> {
+    pub frontend: &'a super::frontend::NoteFrontend,
+    pub source_notes: &'a [super::frontend::FrontendNote],
     pub notes: &'a [f32],
     pub style: Option<&'a [f32]>,
     pub encoding: &'a FeatureEncoding,
@@ -106,7 +109,7 @@ impl FeatureNetwork<'_> {
         input
             .encoding
             .validate(config.note_channels, config.phone_channels)?;
-        self.expand(
+        let mut expanded=self.expand(
             &ExpansionInput {
                 first_primary: FeatureRows {
                     rows: input.encoding.note_count,
@@ -133,7 +136,11 @@ impl FeatureNetwork<'_> {
                 second_durations: input.phone_durations,
             },
             condition,
-        )
+        )?;
+        self.restore_gap_frames(&mut expanded,input.source_notes,input.frontend)?;
+        #[cfg(feature="acoustic-diagnostic")]
+        diagnostic::capture_frames(self.tree,&expanded)?;
+        Ok(expanded)
     }
 
     pub fn expand(
@@ -177,8 +184,6 @@ impl FeatureNetwork<'_> {
                 ));
             }
         }
-        #[cfg(feature="acoustic-diagnostic")]
-        diagnostic::capture_frames(self.tree,&output)?;
         Ok(output)
     }
 }

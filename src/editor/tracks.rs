@@ -166,7 +166,7 @@ impl Editor {
     }
 }
 
-fn renew_group(group: &mut Group) {
+pub(super) fn renew_group(group: &mut Group) {
     group.uuid = uuid::Uuid::new_v4().to_string();
     for note in &mut group.notes {
         note.renew_identity();

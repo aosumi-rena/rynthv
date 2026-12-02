@@ -179,6 +179,7 @@ pub fn scan(settings: &InstrumentSettings, cancel: Arc<AtomicBool>) -> Result<Ca
                                 room,
                                 artwork,
                                 explicit_vibrato: super::protocol::Protocol::from_main(&a)?.explicit_vibrato(),
+                                articulations: super::articulation::supported(&root)?,
                             });
                         } else if a.contains(&id(PROGRAMS[0]))
                             && a.contains(&id(PROGRAMS[1]))

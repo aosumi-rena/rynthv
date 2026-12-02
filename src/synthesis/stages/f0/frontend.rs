@@ -1,5 +1,6 @@
 mod config;
 mod timing;
+pub(crate) mod gap_parts;
 
 pub use timing::frame_count;
 
@@ -18,6 +19,9 @@ pub const PHONETIC_NOTE_FRONTEND_TYPE_ID:[u8;16]=[
 
 #[derive(Clone, Debug)]
 pub struct FrontendNote {
+    pub leading_gap_seconds: f64,
+    pub gap_prefix: Vec<String>,
+    pub gap_suffix: usize,
 
     pub phones: Vec<String>,
     pub pitch: f32,

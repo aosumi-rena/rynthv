@@ -54,6 +54,11 @@ pub struct App {
     pub voice_manager: bool,
     pub instrument_manager: bool,
     pub instrument_mixer:bool,
+    pub resource_picker_requested: bool,
+    pub unison_split: Option<ui::unison_split::Dialog>,
+    pub smart_quantize: Option<ui::smart_quantize::Dialog>,
+    pub ornament: Option<ui::ornament::Dialog>,
+    pub tempo_analysis:Option<ui::instrumental::tempo::Job>,
     pub instrument_rewrite:Option<ui::instruments::rewrite::Job>,
     pub rocoflex: ui::rocoflex::Integration,
     pub voice_finetuning: ui::voice_finetuning::VoiceFinetuningState,
@@ -103,7 +108,7 @@ impl App {
                 || self.rename.is_some() || self.project_import.is_some() || self.midi_import.is_some()
                 || self.audio_drag.is_some() || self.audio_import.is_some() || self.dropped_project.is_some()
                 || self.bpm_edit.is_some() || self.time_edit.is_some() || self.settings || self.about
-                || self.voice_manager || self.instrument_manager || self.instrument_mixer
+                || self.voice_manager || self.instrument_manager || self.instrument_mixer || self.unison_split.is_some() || self.smart_quantize.is_some() || self.ornament.is_some()
                 || self.control_presets.is_naming() || self.preset_library.is_naming()
                 || self.synthesis.context_import.dialog.is_some() || self.rocoflex.owns_keyboard(ctx)
                 || self.error.is_some() || self.scripts.has_dialog() || Popup::is_any_open(ctx);
@@ -171,6 +176,11 @@ impl App {
             voice_manager: false,
             instrument_manager: false,
             instrument_mixer:false,
+            resource_picker_requested:false,
+            unison_split: None,
+            smart_quantize: None,
+            ornament:None,
+            tempo_analysis:None,
             instrument_rewrite:None,
             rocoflex: ui::rocoflex::Integration::new(cc.wgpu_render_state.clone()),
             voice_finetuning: Default::default(),
@@ -478,6 +488,8 @@ impl eframe::App for App {
             && !self.voice_manager
             && !self.instrument_manager
             && !self.instrument_mixer
+            && self.unison_split.is_none()
+            && self.smart_quantize.is_none() && self.ornament.is_none()
             && self.synthesis.context_import.dialog.is_none()
             && !self.about
             && self.rename.is_none()
@@ -560,6 +572,10 @@ impl eframe::App for App {
             ui::scripts::dialog(self,&ctx);
             ui::time_edit::show(self, &ctx);
             ui::fill_lyrics::show(self, &ctx);
+            ui::unison_split::show(self, &ctx);
+            ui::smart_quantize::show(self, &ctx);
+            ui::ornament::show(self,&ctx);
+            ui::instrumental::tempo::poll(self,&ctx);
             ui::midi_import::show(self, &ctx);
         }
         self.view_pan.end_frame(&ctx);

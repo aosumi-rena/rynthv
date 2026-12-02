@@ -1,3 +1,5 @@
+mod insights;
+
 use super::{EXPIRED, Failure, INVALID, MISSING, Request, Result, capabilities};
 use crate::{
     editor::Editor,
@@ -56,6 +58,7 @@ fn instrument(t: &Track) -> Result<Value> {
 }
 fn target(q: &Request, e: &Editor) -> Result<Option<String>> {
     let scope = match q.action.as_str() {
+        "get_group" | "unlink_group" => "group",
         "get_track" | "rename_track" => "track",
         "get_track_mixer" | "set_track_mixer" => "mixer",
         "get_instrument" | "set_instrument_seed" => "instrument",
@@ -68,6 +71,10 @@ fn target(q: &Request, e: &Editor) -> Result<Option<String>> {
         .get(index(q, "trackIndex"))
         .ok_or(MISSING)?;
     let mut target = format!("{}:{scope}:{}", e.instance, t.id);
+    if scope == "group" {
+        let r = reference(t, index(q, "groupIndex"))?;
+        target.push_str(&format!(":{}", r.id));
+    }
     if scope == "note" {
         let (r, g) = group(&e.project, t, index(q, "groupIndex"))?;
         let n = g.notes.get(index(q, "noteIndex")).ok_or(MISSING)?;
@@ -95,6 +102,16 @@ fn read(q: &Request, e: &Editor, s: &Runtime) -> Result<Value> {
     let ti = index(q, "trackIndex");
     let t = p.tracks.get(ti).ok_or(MISSING)?;
     Ok(match q.action.as_str() {
+        "get_group" | "unlink_group" => {
+            let i = index(q, "groupIndex");
+            let (r, g) = group(p, t, i)?;
+            let shared = e.is_shared_group(r);
+            json!({"trackIndex":ti+1,"groupIndex":i+1,"name":bounded(&g.name),"noteCount":g.notes.len(),
+                "offset":r.blick_offset.to_string(),"begin":r.blick_absolute_begin.to_string(),"end":r.blick_absolute_end.to_string(),
+                "shared":shared,"canUnlink":i!=0 && shared})
+        }
+        "get_audio_tempo" => insights::audio_tempo(q, t)?,
+        "get_instrument_articulations" => insights::articulations(q, t, s)?,
         "get_track" | "rename_track" => track_row(t, ti),
         "get_track_mixer" | "set_track_mixer" => mixer(t),
         "get_instrument" | "set_instrument_seed" => instrument(t)?,
@@ -181,6 +198,16 @@ pub(super) fn dispatch(
     let t = &e.project.tracks[ti];
     let mut native_note = None;
     let changed = match q.action.as_str() {
+        "unlink_group" => {
+            let i = index(q, "groupIndex");
+            if i == 0 {
+                return Err(Failure(
+                    "INVALID_TARGET",
+                    "The main group cannot be unlinked",
+                ));
+            }
+            e.is_shared_group(group(&e.project, t, i)?.0)
+        }
         "rename_track" => t.name != q.args["name"].as_str().unwrap(),
         "set_instrument_seed" => {
             t.instrument
@@ -203,15 +230,7 @@ pub(super) fn dispatch(
         }
         "set_note" => {
             let (r, g) = group(&e.project, t, index(q, "groupIndex"))?;
-            if e.project
-                .tracks
-                .iter()
-                .flat_map(Track::references)
-                .filter(|x| x.group_id == r.group_id)
-                .take(2)
-                .count()
-                != 1
-            {
+            if e.is_shared_group(r) {
                 return Err(Failure(
                     "SHARED_GROUP",
                     "This group has multiple references",
@@ -235,6 +254,10 @@ pub(super) fn dispatch(
     }
     if changed {
         match q.action.as_str() {
+            "unlink_group" => {
+                let r = reference(t, index(q, "groupIndex"))?;
+                e.unlink_references(&[(t.id, r.id)]);
+            }
             "rename_track" => e.rename_track(t.id, q.args["name"].as_str().unwrap().to_owned()),
             "set_instrument_seed" => {
                 e.begin("Agent bridge");

@@ -1,4 +1,4 @@
-use super::{PcmStore, PreparedRender};
+use super::{PcmStore, PreparedRender, SingleRender};
 use crate::synthesis::{
     engine::{
         PreparedModelFeatures, PreparedRenderAcoustics, RenderStage,
@@ -23,11 +23,13 @@ pub fn prepare(
     let mut phrase = score::prepare_owner(input, lexicon, voice.model("duration")?, voice.family)?;
     super::super::experimental::prepare_modes(voice,input,&mut phrase)?;
     let experimental=super::super::experimental::needs_complete(input,voice.family)?;
-    if experimental || !voice.speakers.is_empty() || phrase.unison.count>1 {
-        let result = if experimental {super::super::experimental::synthesize(voice,identity,input,&phrase,lexicon,checkpoint)?}
-            else {super::super::ensemble::synthesize(voice, identity, &phrase, checkpoint)?};
+    if !experimental && (!voice.speakers.is_empty() || phrase.unison.requires_members()) {
+        return super::ensemble::prepare(voice, identity, &phrase, checkpoint);
+    }
+    if experimental {
+        let result = super::super::experimental::synthesize(voice,identity,input,&phrase,lexicon,checkpoint)?;
         let pcm = PcmStore::complete(&result.state.components)?;
-        return Ok(PreparedRender {
+        return Ok(PreparedRender::Single(SingleRender {
             acoustic: PreparedRenderAcoustics {
                 family: voice.family,
                 prepared: result.state.prepared,
@@ -38,12 +40,12 @@ pub fn prepare(
             pcm,
             pitch: result.visuals.pitch,
             timbre_frames: Default::default(),
-        });
+        }));
     }
 
     let base = base.and_then(|base|base.clip.state.as_deref().map(|state|(&base.input,state))).filter(|(_,state)| {
         !experimental && voice.family == VoiceFamily::Sv2
-            && state.prepared.phrase.unison.count==1
+            && !state.prepared.phrase.unison.requires_members()
             && matches!(
                 state.prepared.features,
                 PreparedModelFeatures::Sv2 { .. }
@@ -93,6 +95,20 @@ pub fn prepare(
         )
     } else {
         let acoustic = prepare_acoustics(voice, identity, &phrase, checkpoint)?;
+        let samples = sample_count(&acoustic)?;
+        let pcm = PcmStore::new(phrase.start_seconds, samples)?;
+        (acoustic, pcm)
+    };
+    let pitch = models::pitch_track(voice, &acoustic.prepared.phrase, acoustic.pitch.clone())?;
+    Ok(PreparedRender::Single(SingleRender {
+        acoustic,
+        pcm,
+        pitch,
+        timbre_frames: Default::default(),
+    }))
+}
+
+pub(super) fn sample_count(acoustic:&PreparedRenderAcoustics)->Result<usize> {
         let frames = match acoustic.prepared.features {
             PreparedModelFeatures::Sv1Local => acoustic
                 .prepared
@@ -102,20 +118,10 @@ pub fn prepare(
             PreparedModelFeatures::Sv2 { .. } => Some(acoustic.pitch.pitch.len()),
         }
         .ok_or_else(|| VoiceError::new("Progressive acoustic frame count overflow"))?;
-        let frames = if voice.family == crate::synthesis::voice::VoiceFamily::Sv1 {
+        let frames = if acoustic.family == VoiceFamily::Sv1 {
             frames.saturating_sub(crate::synthesis::stages::sv1_smoothing::LOOKAHEAD)
         } else { frames };
-        let samples = frames
+        frames
             .checked_mul(HOP_SAMPLES)
-            .ok_or_else(|| VoiceError::new("Progressive PCM size overflow"))?;
-        let pcm = PcmStore::new(phrase.start_seconds, samples)?;
-        (acoustic, pcm)
-    };
-    let pitch = models::pitch_track(voice, &acoustic.prepared.phrase, acoustic.pitch.clone())?;
-    Ok(PreparedRender {
-        acoustic,
-        pcm,
-        pitch,
-        timbre_frames: Default::default(),
-    })
+            .ok_or_else(|| VoiceError::new("Progressive PCM size overflow"))
 }

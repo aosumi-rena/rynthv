@@ -19,6 +19,9 @@ pub(super) fn selected_card(app: &mut App, ui: &mut Ui) {
     let name = if missing { crate::i18n::t("选择歌声") }
         else { app.voice_name().unwrap_or(crate::i18n::t("选择歌声")) };
     let response = selection_card(ui, entry, name);
+    if std::mem::take(&mut app.resource_picker_requested) {
+        Popup::open_id(ui.ctx(), Popup::menu(&response).get_id());
+    }
     popup(app, &response);
 }
 

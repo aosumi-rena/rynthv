@@ -2,6 +2,7 @@ mod buffer;
 mod clock;
 mod plan;
 mod segment;
+mod mix;
 
 pub use plan::SegmentPlan;
 pub use segment::Segment;

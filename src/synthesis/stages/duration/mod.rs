@@ -4,6 +4,7 @@ pub(crate) mod encoding;
 pub mod frontend;
 mod heads;
 mod sampling;
+mod separators;
 #[cfg(feature = "acoustic-diagnostic")]
 pub mod diagnostic;
 
@@ -94,10 +95,11 @@ impl<'a> DurationStage<'a> {
     }
 
     pub fn predict_explicit(&self, records: &[DurationRecord]) -> Result<DurationResult> {
-        let phones = frontend::prepare_explicit(self.tree, records)?;
+        let filtered=separators::filtered(records);
+        let phones = frontend::prepare_explicit(self.tree, &filtered)?;
         let prediction = self.predict(phones)?;
-        let durations = frontend::postprocess(self.tree, records, &prediction.scalars)?;
-        Ok(DurationResult {
+        let durations = frontend::postprocess(self.tree, &filtered, &prediction.scalars)?;
+        separators::restore(self.tree,records,DurationResult {
             natural_frames: durations.iter().map(|phone|phone.frames).collect(),
             durations,
             prediction,
@@ -114,10 +116,11 @@ impl<'a> DurationStage<'a> {
                 "Duration seed count differs from the explicit record count",
             ));
         }
-        let phones = frontend::prepare_explicit(self.tree, records)?;
+        let filtered=separators::filtered(records);
+        let phones = frontend::prepare_explicit(self.tree, &filtered)?;
         let prediction = self.predict_with_seeds(phones, Some(seeds))?;
-        let durations = frontend::postprocess(self.tree, records, &prediction.scalars)?;
-        Ok(DurationResult {
+        let durations = frontend::postprocess(self.tree, &filtered, &prediction.scalars)?;
+        separators::restore(self.tree,records,DurationResult {
             natural_frames: durations.iter().map(|phone|phone.frames).collect(),
             durations,
             prediction,

@@ -28,7 +28,7 @@ pub use vocal_modes::*;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 pub type EntityId = u64;
-pub const SVP_VERSION: i32 = 203;
+pub const SVP_VERSION: i32 = 204;
 pub const RVP_VERSION: i32 = 1;
 pub fn new_id() -> EntityId {
     static NEXT: AtomicU64 = AtomicU64::new(1);

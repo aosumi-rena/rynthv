@@ -137,6 +137,8 @@ impl<'tree> TimbreNetwork<'tree> {
                 |styles|styles.primary.values.clone()));
         let expanded = input.network.expand_encoding(
             &FrameFeatureInputs {
+                frontend: &crate::synthesis::stages::f0::frontend::NoteFrontend::prepare(self.tree,self.layout.frontend)?,
+                source_notes: notes,
                 notes: &input.normalized_notes,
                 style: style.as_deref(),
                 encoding: features,
@@ -202,9 +204,13 @@ impl<'tree> TimbreNetwork<'tree> {
             timbre_width: self.layout.timbre_noise_channels,
             ..*config
         };
+        let gap_parts=crate::synthesis::stages::f0::frontend::gap_parts::prepare(request.notes)?;
+        let cached_modulation=gap_parts.map(|parts|parts.into_iter().map(|part| {
+            let mut value=request.note_modulation[part.source];value.frames=part.frames;value
+        }).collect::<Vec<_>>());
         let records = config.prepare(RecordsInput {
             phones: &acoustic_phones,
-            notes: request.note_modulation,
+            notes: cached_modulation.as_deref().unwrap_or(request.note_modulation),
             midi_pitch: request.midi_pitch,
             controls: request.frame_controls,
             requested_frame: request.requested_frame,

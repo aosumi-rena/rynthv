@@ -15,11 +15,34 @@ mod project_storage;
 #[path="project_check/pronunciation.rs"]
 mod project_pronunciation;
 
+#[path="project_check/unison.rs"]
+mod project_unison;
+#[path="project_check/transforms.rs"]
+mod project_transforms;
+#[path="project_check/tempo.rs"]
+mod project_tempo;
+
 fn main()->ExitCode {
     match run(){Ok(value)=>{println!("{value}");ExitCode::SUCCESS},Err(error)=>{eprintln!("{error}");ExitCode::FAILURE}}
 }
 fn run()->Result<Value,Box<dyn std::error::Error>> {
     let args:Vec<_>=std::env::args_os().skip(1).collect();
+    if (2..=3).contains(&args.len()) && args[0]=="--script-info" {
+        let language = args.get(2).and_then(|s| s.to_str()).unwrap_or("en-us");
+        return rynthv::scripting::worker::inspect(&PathBuf::from(&args[1]),language).map_err(Into::into);
+    }
+    if args.len()==2&&args[0]=="--detect-tempo" {
+        return serde_json::to_value(synthesis::instrumental::tempo::analyze_file(&PathBuf::from(&args[1]))?).map_err(Into::into);
+    }
+    if args.len()==3&&args[0]=="--detect-tempo" {
+        return project_tempo::run(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]));
+    }
+    if args.first().is_some_and(|a|a=="--transform-notes"){return project_transforms::run(&args[1..]);}
+    if (4..=5).contains(&args.len()) && args[0]=="--split-unison" {
+        let unload=if args.len()==5 {if args[4]!="--unload" {return Err("Expected --unload".into());} true}else{false};
+        return project_unison::run(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]),
+            args[3].to_string_lossy().parse()?,unload);
+    }
     if args.first().is_some_and(|arg|arg=="--pronunciation-cache") {return project_pronunciation::run(&args);}
     if args.len()>=5 && args[0]=="--frontend-model" {
         let inventory=VoiceInventory::load(&PathBuf::from(&args[1]))?;

@@ -8,9 +8,10 @@ const ADD:u64=0xda3e_39cb_94b9_5bdb;
 
 pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seating:&SeatingPlan)->Result<Vec<PreparedPhrase>> {
     let settings:&UnisonSettings=&phrase.unison;
-    if seating.count==1 || voice.speakers.is_empty() {
+    let population=seating.speakers.len();
+    if population==1 || voice.speakers.is_empty() {
 
-        return (0..seating.count).map(|member|settings.member_phrase(phrase,member)).collect();
+        return (0..seating.count).map(|member|settings.member_phrase(phrase,seating.first+member)).collect();
     }
     let tree=voice.model("unconfirmed")?;
     let root=tree.node(tree.root_index())?;
@@ -24,10 +25,10 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
     }
     let input=features(notes)?;
     let hashes=notes.iter().map(note_hash).collect::<Vec<_>>();
-    let mut variations=Vec::with_capacity(seating.count);
-    for member in 0..seating.count {
+    let mut variations=Vec::with_capacity(population);
+    for member in 0..population {
         crate::synthesis::execution::checkpoint()?;
-        let speaker=seating.speakers[seating.first+member].unwrap_or(0);
+        let speaker=seating.speakers[member].unwrap_or(0);
         let index=*root.children.get(speaker).ok_or_else(||VoiceError::new("Ensemble model lacks selected member"))?;
         let affine=tree.affine(index)?;
         if affine.input_channels()!=36 || affine.output_channels()!=4 {return Err(VoiceError::new("Unsupported ensemble affine shape"));}
@@ -50,13 +51,13 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
         }
         variations.push(temporal(&coefficients,&random)?);
     }
-    let normalization=(1.-1./seating.count as f64).sqrt().recip();
+    let normalization=(1.-1./population as f64).sqrt().recip();
     let mut means=vec![[0.;2];n];
     for v in &variations {for (mean,value) in means.iter_mut().zip(v) {mean[0]+=value[0];mean[1]+=value[1];}}
-    for mean in &mut means {mean[0]/=seating.count as f64;mean[1]/=seating.count as f64;}
+    for mean in &mut means {mean[0]/=population as f64;mean[1]/=population as f64;}
     let mut base=vec![0.];
     for note in notes {base.push(base.last().unwrap()+note.duration_seconds);}
-    let mut output=Vec::with_capacity(seating.count);
+    let mut output=Vec::with_capacity(population);
     for (member,variation) in variations.iter_mut().enumerate() {
         for (v,mean) in variation.iter_mut().zip(&means) {v[0]=(v[0]-mean[0])*normalization;v[1]=(v[1]-mean[1])*normalization;}
         let mut central=base.clone();
@@ -103,7 +104,7 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
         }
         output.push(selected);
     }
-    Ok(output)
+    Ok(output.into_iter().skip(seating.first).take(seating.count).collect())
 }
 
 fn central_duration_seed(seeds:&[Option<crate::model::RetakeSeeds>],index:usize)->Option<u32> {

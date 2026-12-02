@@ -14,7 +14,7 @@ pub struct AcousticMixTarget<'a> {
 
 pub fn synthesize_acoustic_mix(voice:&PreparedVoice,identity:Option<u64>,phrase:&PreparedPhrase,targets:&[AcousticMixTarget<'_>],dds:Option<(&crate::synthesis::plan::OwnerInput,&crate::synthesis::experiments::DdsControls)>,mut checkpoint:impl FnMut(RenderStage)->Result<()>)->Result<RenderResult> {
     if targets.is_empty() {return super::synthesize(voice,identity,phrase,checkpoint);}
-    if !voice.speakers.is_empty() || phrase.unison.count>1 {
+    if !voice.speakers.is_empty() || phrase.unison.requires_members() {
         return Err(VoiceError::new("Acoustic feature mixing needs a single primary member; use rendered voice mixing for ensembles"));
     }
     if targets.len()>3 || targets.iter().any(|t| !t.target.weight.is_finite() || !(0.0..=1.0).contains(&t.target.weight) || t.target.transpose!=0 || t.voice.family!=voice.family || !t.voice.speakers.is_empty()) {

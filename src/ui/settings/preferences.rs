@@ -19,6 +19,10 @@ pub struct Preferences {
     pub return_on_pause: bool,
     pub looping: bool,
     pub sync_note_parameters: bool,
+    pub quantize_simplicity:f32,
+    pub ornament_model:Option<std::path::PathBuf>,
+    pub ornament_front:f64,
+    pub ornament_back:f64,
     pub rocoflex: crate::synthesis::rocoflex::Settings,
 }
 
@@ -39,6 +43,8 @@ impl Default for Preferences {
             return_on_pause: true,
             looping: false,
             sync_note_parameters: false,
+            quantize_simplicity:0.,
+            ornament_model:None,ornament_front:0.8,ornament_back:0.8,
             rocoflex: Default::default(),
         }
     }
@@ -60,6 +66,10 @@ impl Preferences {
         }
         if !value.background_transparency.is_finite() || !(0.0..=1.0).contains(&value.background_transparency) {
             return Err(crate::i18n::t("图像透明度必须为 0% 至 100%").into());
+        }
+        if !value.quantize_simplicity.is_finite()||!(-5.0..=5.0).contains(&value.quantize_simplicity)
+            ||[value.ornament_front,value.ornament_back].iter().any(|v|!v.is_finite()||!(0.5..=1.5).contains(v)) {
+            return Err("Invalid note processing preferences".into());
         }
         Ok(value)
     }

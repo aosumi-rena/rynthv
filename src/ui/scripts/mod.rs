@@ -1,4 +1,5 @@
 mod actions;
+mod editor_commands;
 mod computed;
 mod context;
 mod dialog;

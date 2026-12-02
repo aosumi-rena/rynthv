@@ -22,7 +22,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     #[cfg(feature="acoustic-diagnostic")]
     let prepared_members=rynthv::synthesis::unison::diagnostic_members(&voice,&phrase,&seating)?;
     let conditions=(0..seating.count).map(|index| {
-        let member=phrase.unison.member_phrase(&phrase,index)?;
+        let member=phrase.unison.member_phrase(&phrase,seating.first+index)?;
         let mut condition=json!({"local_index":index,"seat_index":seating.first+index,
             "speaker":seating.speakers[seating.first+index],"note_seeds":member.retake_seeds});
         #[cfg(feature="acoustic-diagnostic")]

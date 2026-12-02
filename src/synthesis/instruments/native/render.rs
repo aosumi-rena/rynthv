@@ -59,6 +59,8 @@ pub(super) fn prepare_member(
     if automatic.iter().any(|v|*v) {
         super::rewrite::articulate(main,aux,&mut notes,&recs,&embedded,&automatic,cancel.clone())?;
     }
+    let (description,_)=super::metadata::description(main)?;
+    super::articulation::encode(&description,&mut notes)?;
     let timing_input=super::auxiliary::timing_input(&notes,&recs,&embedded)?;
     let mut timing = take(
         stage(

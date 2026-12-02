@@ -1,4 +1,5 @@
 const __publicMethods=new Set([
+  "setCurrentTrack","setCurrentGroup","getSupportedArticulations","setArticulation","setSmartArticulation","clearArticulations",
   "QUARTER","T","add","addGroupReference","addMeasureMark","addNote","addNoteGroup","addPitchControl",
   "addTempoMark","addTrack","blackKey","blick2Quarter","blick2Seconds","blickRoundDiv","blickRoundTo","clearAll",
   "clearGroups","clearNotes","clearPitchControls","clearScriptData","clone","create","deleteTake","finish",

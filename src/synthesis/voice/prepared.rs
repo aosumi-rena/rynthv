@@ -92,6 +92,15 @@ pub enum PreparedModule {
 }
 
 impl PreparedTree {
+    pub fn load_inline_model(path:&std::path::Path)->Result<Self> {
+        let metadata=std::fs::metadata(path)?;
+        if !metadata.is_file()||metadata.len()>64*1024*1024 {
+            return Err(VoiceError::new("Standalone editor model exceeds its file bound"));
+        }
+        let bytes=std::fs::read(path)?;
+        if bytes.len()>64*1024*1024{return Err(VoiceError::new("Standalone editor model grew beyond its file bound"));}
+        Self::prepare_embedded_execution(&bytes,false)
+    }
     pub(super) fn prepare_execution(archive:Arc<Archive>,source:&ModuleTree,legacy_numeric:bool)->Result<Self> {
         let records = source
             .nodes

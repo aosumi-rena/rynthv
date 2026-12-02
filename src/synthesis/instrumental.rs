@@ -1,5 +1,6 @@
 mod decode;
 pub(crate) use decode::load;
+pub mod tempo;
 
 use super::{audio::RenderedAudio, rendered::Waveform};
 use crate::model::Project;
