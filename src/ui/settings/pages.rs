@@ -3,6 +3,7 @@ use crate::{app::App, ui::state::Column};
 use eframe::egui::*;
 
 pub(super) fn general(app: &mut App, ui: &mut Ui) {
+    toggle(ui, crate::i18n::t("Enable local agent bridge"), &mut app.preferences.agent_bridge);
     row(ui, crate::i18n::t("界面语言"), |ui| {
         ComboBox::from_id_salt("interface-language").width(ui.available_width())
             .selected_text(app.preferences.language.name()).show_ui(ui,|ui| {
