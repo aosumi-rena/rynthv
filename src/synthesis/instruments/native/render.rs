@@ -113,9 +113,9 @@ pub(super) fn prepare_member(
         }
     }
     let pitch_encoded = take(stage(2, main,
-        vec![(100, score::main_basic(&recs, &notes, &vocabulary.pitch)?)], &[])?, 110)?;
+        vec![(100, score::main_basic(&recs, &notes, &vocabulary.pitch, vocabulary.pitch_channels)?)], &[])?, 110)?;
     let latent_encoded = take(stage(3, main,
-        vec![(300, score::main_basic(&recs, &notes, &vocabulary.latent)?)], &[])?, 310)?;
+        vec![(300, score::main_basic(&recs, &notes, &vocabulary.latent, vocabulary.latent_channels)?)], &[])?, 310)?;
     let (pf, ps) = if protocol.explicit_vibrato() {
         super::features::pitch(&notes, &recs, &pitch_encoded, &timing, settings.trill_vibrato, players)
     } else {

@@ -61,10 +61,11 @@ pub(super) fn vibrato(app: &mut App, ui: &mut Ui) {
         .any(|n| super::smart::articulations(app, reference, n).iter().any(|a| a.starts_with("Trill ")));
     let enabled = selected.is_some() && !app.editor.is_editing() && (!has_trill || allow_trill);
     let prepared = selected.and_then(|n| super::smart::prepared(app, reference, n.id));
+    let phase_limit = f64::from(std::f32::consts::PI);
     let controls = if explicit {
         vec![("Depth", "dF0VbrMod", 0., 2., 0.01, 1., ""),
             ("Frequency", "fF0Vbr", 4., 8., 0.05, prepared.and_then(|n| n.vibrato_hz).map_or(5., f64::from), " Hz"),
-            ("Phase", "pF0Vbr", -1., 1., 0.1, prepared.and_then(|n| n.vibrato_phase).map_or(0., f64::from), "")]
+            ("Phase", "pF0Vbr", -phase_limit, phase_limit, 0.01, prepared.and_then(|n| n.vibrato_phase).map_or(0., f64::from), "")]
     } else {
         vec![("Depth", "dF0VbrMod", 0., 2., 0.01, 1., ""),
             ("Frequency", "fF0VbrMod", -1., 1., 0.01, 0., "")]

@@ -1,3 +1,4 @@
+use crate::ui::pitch_pixels::{PixelBucket, flush};
 use super::{pitch_y, seconds_at_x, x_at_seconds};
 use crate::{
     app::App,
@@ -103,60 +104,13 @@ fn curve(
                 pitch_y(app, canvas, midi),
             );
             let pixel = (point.x * pixels_per_point).floor() as i64;
-            if bucket.as_ref().is_some_and(|bucket| bucket.pixel != pixel) {
-                flush(&mut bucket, &mut points);
-            }
-            if let Some(bucket) = &mut bucket {
-                bucket.push(index, point);
-            } else {
-                bucket = Some(PixelBucket::new(pixel, index, point));
-            }
+            PixelBucket::sample(&mut bucket, &mut points, pixel, index, point);
         }
         flush(&mut bucket, &mut points);
         paint(painter, &mut points, stroke);
     }
 }
 
-struct PixelBucket {
-    pixel: i64,
-    first: (usize, Pos2),
-    minimum: (usize, Pos2),
-    maximum: (usize, Pos2),
-    last: (usize, Pos2),
-}
-impl PixelBucket {
-    fn new(pixel: i64, index: usize, point: Pos2) -> Self {
-        Self {
-            pixel,
-            first: (index, point),
-            minimum: (index, point),
-            maximum: (index, point),
-            last: (index, point),
-        }
-    }
-    fn push(&mut self, index: usize, point: Pos2) {
-        if point.y < self.minimum.1.y {
-            self.minimum = (index, point);
-        }
-        if point.y > self.maximum.1.y {
-            self.maximum = (index, point);
-        }
-        self.last = (index, point);
-    }
-}
-fn flush(bucket: &mut Option<PixelBucket>, points: &mut Vec<Pos2>) {
-    if let Some(bucket) = bucket.take() {
-        let mut ordered = [bucket.first, bucket.minimum, bucket.maximum, bucket.last];
-        ordered.sort_by_key(|point| point.0);
-        let mut previous = None;
-        for (index, point) in ordered {
-            if previous != Some(index) {
-                points.push(point);
-                previous = Some(index);
-            }
-        }
-    }
-}
 fn paint(painter: &Painter, points: &mut Vec<Pos2>, stroke: Stroke) {
     if points.len() > 1 {
         painter.add(Shape::line(std::mem::take(points), stroke));

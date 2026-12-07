@@ -22,6 +22,7 @@ pub mod lanes;
 pub mod midi_import;
 pub mod panels;
 pub mod piano;
+mod pitch_pixels;
 pub mod phonemes;
 mod phoneme_candidates;
 mod phoneme_alphabet;

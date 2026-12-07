@@ -39,10 +39,26 @@ pub fn preview(
     preview_with_mix(entry, notes, &settings, None, None)
 }
 
+pub struct InstrumentPreview {
+    pub pcm: Vec<f32>,
+    pub pitch_hz: Vec<f32>,
+    pub controls: Vec<EffectiveNote>,
+    pub preparation_seconds: f64,
+    pub first_pcm_seconds: f64,
+}
+
 pub fn preview_with_mix(
-    entry: &Entry, mut notes: Vec<serde_json::Value>, settings: &InstrumentSettings,
+    entry: &Entry, notes: Vec<serde_json::Value>, settings: &InstrumentSettings,
     room: Option<&str>, mic_params: Option<&serde_json::Value>,
 ) -> Result<Vec<f32>,String> {
+    preview_with_pitch(entry, notes, settings, room, mic_params).map(|preview| preview.pcm)
+}
+
+pub fn preview_with_pitch(
+    entry: &Entry, mut notes: Vec<serde_json::Value>, settings: &InstrumentSettings,
+    room: Option<&str>, mic_params: Option<&serde_json::Value>,
+) -> Result<InstrumentPreview,String> {
+    let started = std::time::Instant::now();
     let cancel: std::sync::Arc<std::sync::atomic::AtomicBool> = std::sync::Arc::default();
     let onsets:std::collections::BTreeSet<_>=notes.iter().filter_map(|n|n.get("start").and_then(serde_json::Value::as_i64)).collect();
     let ends:std::collections::BTreeSet<_>=notes.iter().filter_map(|n|
@@ -64,10 +80,18 @@ pub fn preview_with_mix(
         settings.accept_any_v4_signature, &[1],
     )?;
     let mut source = native::prepare(settings,entry,notes,0,1,cancel.clone(),None)?;
+    let preparation_seconds = started.elapsed().as_secs_f64();
     let gain = 10f32.powf(0.45000001788139343);
     let model_gain = performance::model_gain(entry.gain_db);
     let mut pcm = Vec::new();
-    let mut collect = |_,mut audio: Vec<f32>| { pcm.append(&mut audio); Ok(()) };
+    let mut first_pcm_seconds = None;
+    let mut collect = |_, mut audio: Vec<f32>| {
+        if !audio.is_empty() && first_pcm_seconds.is_none() {
+            first_pcm_seconds = Some(started.elapsed().as_secs_f64());
+        }
+        pcm.append(&mut audio);
+        Ok(())
+    };
     let mut mix = |_,audio: Vec<f32>| {
         let (input,_) = audio.as_chunks::<8>();
         let frames = input.iter().map(|channels| std::array::from_fn(|i| {
@@ -79,7 +103,13 @@ pub fn preview_with_mix(
     };
     while !source.advance(cancel.clone(),&mut mix)? {}
     microphones.feed(&[Vec::new()],0,true,&cancel,&mut collect)?;
-    Ok(pcm)
+    Ok(InstrumentPreview {
+        pcm,
+        pitch_hz: source.pitch,
+        controls: source.controls,
+        preparation_seconds,
+        first_pcm_seconds: first_pcm_seconds.unwrap_or_else(|| started.elapsed().as_secs_f64()),
+    })
 }
 
 #[derive(Clone, Debug, Serialize)]

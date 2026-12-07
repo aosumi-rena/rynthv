@@ -84,7 +84,8 @@ pub fn records(notes: &[Note]) -> Result<Vec<Record>> {
         if !note.vibrato_depth.is_finite() || !(0.0..=2.0).contains(&note.vibrato_depth)
             || !note.vibrato_frequency.is_finite() || !(-1.0..=1.0).contains(&note.vibrato_frequency)
             || note.vibrato_hz.is_some_and(|hz| !hz.is_finite() || !(4.0..=8.0).contains(&hz))
-            || note.vibrato_phase.is_some_and(|phase| !phase.is_finite() || !(-1.0..=1.0).contains(&phase))
+            || note.vibrato_phase.is_some_and(|phase| !phase.is_finite()
+                || !(-std::f32::consts::PI..=std::f32::consts::PI).contains(&phase))
         {
             return fail("Invalid instrument vibrato depth or frequency");
         }
@@ -150,13 +151,14 @@ pub fn basic(recs: &[Record], width: usize, notes: &[Note]) -> Tensor {
     }
     Tensor::new(vec![1, recs.len(), width], a)
 }
-pub fn main_basic(recs: &[Record], notes: &[Note], vocabulary: &[super::super::articulation::Row]) -> Result<Tensor> {
-    let mut result = basic(recs, 29, notes);
+pub fn main_basic(recs: &[Record], notes: &[Note], vocabulary: &[super::super::articulation::Row], channels: usize) -> Result<Tensor> {
+    let width = 8 + channels;
+    let mut result = basic(recs, width, notes);
     let data = std::sync::Arc::make_mut(&mut result.data);
     for (row, record) in recs.iter().enumerate() {
         if let Some(note) = record.note {
-            data[row * 29 + 3..row * 29 + 24].copy_from_slice(
-                &super::super::articulation::features(&notes[note].articulations, vocabulary, 21)?,
+            data[row * width + 3..row * width + 3 + channels].copy_from_slice(
+                &super::super::articulation::features(&notes[note].articulations, vocabulary, channels)?,
             );
         }
     }

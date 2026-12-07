@@ -65,6 +65,7 @@ impl WaveStream {
                 sources.extend((0..4).map(|c| tensor.get(frame * 4 + c)));
             }
         }
+        super::completion::apply(&mut sources, self.published, frames * 240, 8);
         if sources.iter().any(|x| !x.is_finite()) { return Err("Nonfinite instrument source".into()); }
         if !sources.is_empty() { emit(self.published, sources)?; }
         self.published = until;

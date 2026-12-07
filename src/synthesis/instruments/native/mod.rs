@@ -17,6 +17,7 @@ mod wave_stream;
 mod wave_replacement;
 mod ensemble;
 mod conditional;
+mod completion;
 mod convolution;
 mod fourier;
 mod kernels;

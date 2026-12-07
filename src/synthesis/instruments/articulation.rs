@@ -34,10 +34,11 @@ pub struct Vocabularies {
     pub pitch: Vec<Row>,
     pub latent: Vec<Row>,
     pub auxiliary: Vec<Row>,
+    pub pitch_channels: usize,
+    pub latent_channels: usize,
 }
 
 impl Vocabularies {
-    pub const MAIN_CHANNELS: usize = 21;
     pub const AUXILIARY_CHANNELS: usize = 16;
 
     fn names(&self, auxiliary_only: bool) -> Vec<String> {

@@ -124,9 +124,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             );
         }
     });
-    super::section(ui, crate::i18n::t("Ensemble Spread"), |ui| {
-        super::ensemble::spread(app, ui);
-    });
+    let reference = app.editor.active_ref().unwrap_or(&app.editor.current_track().main_ref);
+    if crate::synthesis::instruments::players(reference).is_ok_and(|count| count > 1) {
+        super::section(ui, crate::i18n::t("Ensemble Spread"), |ui| {
+            super::ensemble::spread(app, ui);
+        });
+    }
     super::section(ui, crate::i18n::t("Vibrato"), |ui| {
         super::controls::vibrato(app, ui);
     });

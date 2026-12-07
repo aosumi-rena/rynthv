@@ -25,6 +25,9 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     {
         return;
     }
+    if crate::ui::instruments::articulation::shortcuts(app, ctx) {
+        return;
+    }
     let actions = ctx.input_mut(|input| {
         let mut actions = Vec::new();
         let mut space = false;

@@ -53,19 +53,27 @@ pub(super) fn show(ui: &mut Ui) {
     ] {
         section(ui, title);
         for (label, key) in entries {
-            ui.horizontal(|ui| {
-                ui.set_min_height(28.0);
-                ui.label(*label);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    Frame::new()
-                        .fill(BUTTON())
-                        .corner_radius(3)
-                        .inner_margin(Margin::symmetric(8, 4))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new(crate::ui::chrome::shortcut_text(key)).color(TEXT()));
-                        });
-                });
-            });
+            binding(ui, label, key);
         }
     }
+    section(ui, crate::i18n::t("Articulation"));
+    for (label, key) in crate::ui::instruments::articulation::shortcut_labels() {
+        binding(ui, &label, key);
+    }
+}
+
+fn binding(ui: &mut Ui, label: &str, key: &str) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(28.0);
+        ui.label(label);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            Frame::new()
+                .fill(BUTTON())
+                .corner_radius(3)
+                .inner_margin(Margin::symmetric(8, 4))
+                .show(ui, |ui| {
+                    ui.label(RichText::new(crate::ui::chrome::shortcut_text(key)).color(TEXT()));
+                });
+        });
+    });
 }

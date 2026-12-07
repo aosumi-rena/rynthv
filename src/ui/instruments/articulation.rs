@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod dock;
 mod rules;
+mod shortcuts;
 pub use dock::toolbar;
+pub use shortcuts::{shortcut_labels, shortcuts};
 use rules::{BUTTONS, TECHNIQUES, Technique, incompatible, matches_button};
 
 fn title(name: &str) -> String {
@@ -45,7 +47,9 @@ impl Selection {
                 super::smart::articulations(app, app.editor.reference.unwrap_or(0), note),
             );
         }
-        let editable = !app.editor.is_editing() && !selected.is_empty();
+        let editable = (!app.editor.is_editing()
+            || matches!(app.gesture, Some(crate::ui::piano::Gesture::Create { .. })))
+            && !selected.is_empty();
         Self {
             available,
             notes: selected,
@@ -86,7 +90,7 @@ impl Selection {
     }
 
     fn edit(&self, app: &mut App, change: impl Fn(EntityId, &mut Vec<String>)) {
-        super::controls::edit_notes(app, crate::i18n::t("Articulation"), |note| {
+        let apply = |note: &mut Note| {
             let Some(old) = self.notes.get(&note.id) else {
                 return;
             };
@@ -98,7 +102,14 @@ impl Selection {
                 note.attributes
                     .insert("articulationsFixed".into(), true.into());
             }
-        });
+        };
+        if let Some(crate::ui::piano::Gesture::Create { id, .. }) = app.gesture {
+            if let Some(note) = app.editor.group_mut().and_then(|group| group.notes.iter_mut().find(|note| note.id == id)) {
+                apply(note);
+            }
+        } else {
+            super::controls::edit_notes(app, crate::i18n::t("Articulation"), apply);
+        }
     }
 
     fn toggle(&self, app: &mut App, name: &str) {

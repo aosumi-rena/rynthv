@@ -21,6 +21,7 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
     let mut room = None;
     let mut mic_params = None;
     let mut wav = None;
+    let mut pitch = None;
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(||format!("Expected a value for {}", flag.to_string_lossy()))?;
         match flag.to_str() {
@@ -33,15 +34,26 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
                 mic_params = Some(data);
             }
             Some("--wav") if wav.is_none() => wav = Some(PathBuf::from(value)),
+            Some("--pitch") if pitch.is_none() => pitch = Some(PathBuf::from(value)),
+            Some("--auxiliary-key") if !settings.key_override_enabled => {
+                settings.key_override_value = rynthv::synthesis::voice::session_identity::parse_identity(
+                    value.to_str().ok_or("Invalid auxiliary key")?,
+                ).map_err(|e| e.to_string())?;
+                settings.key_override_enabled = true;
+            }
             _ => return Err(format!("Unknown or repeated option: {}", flag.to_string_lossy())),
         }
+    }
+    if pitch.is_some() && pitch == wav {
+        return Err("Choose different files for audio and pitch".into());
     }
     let entry = catalog.entries.iter().find(|e|
         e.selection.database_id == id.to_string_lossy() && e.selection.revision == revision
     ).ok_or_else(||format!("Instrument not discovered: {:?}",catalog.warnings))?;
     let notes = serde_json::from_slice(&std::fs::read(score).map_err(|e|e.to_string())?)
         .map_err(|e|e.to_string())?;
-    let audio = instruments::preview_with_mix(entry, notes, &settings, room.as_deref(), mic_params.as_ref())?;
+    let preview = instruments::preview_with_pitch(entry, notes, &settings, room.as_deref(), mic_params.as_ref())?;
+    let audio = preview.pcm;
     if audio.is_empty() || audio.iter().any(|v|!v.is_finite()) {
         return Err("No finite PCM was emitted".into());
     }
@@ -49,7 +61,13 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
     let rms=(audio.iter().map(|v|f64::from(*v).powi(2)).sum::<f64>()/audio.len() as f64).sqrt();
     let report = serde_json::json!({"name":entry.name,"frames":audio.len()/2,"peak":peak,
         "rms":rms,"rate":48000,"over_full_scale":audio.iter().filter(|x|x.abs()>1.).count(),
-        "wav":wav});
+        "wav":wav,"pitch":pitch,"pitch_frames":preview.pitch_hz.len(),"controls":preview.controls,
+        "preparation_seconds":preview.preparation_seconds,"first_pcm_seconds":preview.first_pcm_seconds});
+    if let Some(path) = pitch {
+        let file = std::fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e|e.to_string())?;
+        serde_json::to_writer(file, &serde_json::json!({"rate":200,"unit":"hz","values":preview.pitch_hz}))
+            .map_err(|e|e.to_string())?;
+    }
     if let Some(path) = wav {
         let output = RenderedAudio::new(48000, 0., ChannelLayout::Stereo, audio)
             .map_err(|error| error.to_string())?;
@@ -62,7 +80,7 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
 fn main()->ExitCode {
     let mut args=std::env::args_os().skip(1);
     let Some(root)=args.next().map(PathBuf::from) else {
-        eprintln!("Usage: rynthv-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] ROOT [DATABASE_ID REVISION NOTES [--room NAME] [--room-pack PATH] [--mic-params JSON_FILE] [--wav PATH]]");return ExitCode::FAILURE;
+        eprintln!("Usage: rynthv-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] ROOT [DATABASE_ID REVISION NOTES [--room NAME] [--room-pack PATH] [--mic-params JSON_FILE] [--auxiliary-key KEY] [--wav PATH] [--pitch PATH]]");return ExitCode::FAILURE;
     };
     if root.as_os_str()=="--instruments" {
         return match instruments(args) {

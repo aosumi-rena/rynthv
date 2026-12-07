@@ -1,5 +1,6 @@
 use crate::{app::App, model::beats, ui::timeline};
 use eframe::egui::*;
+mod pitch;
 fn x(app: &App, r: Rect, seconds: f64) -> f32 {
     timeline::x_at(
         r,
@@ -8,43 +9,16 @@ fn x(app: &App, r: Rect, seconds: f64) -> f32 {
     )
 }
 pub fn show(app: &App, ui: &Ui, r: Rect, pitch: bool) {
+    if !pitch { return; }
     let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
     for (_id, output) in &app.synthesis.instruments.outputs {
         if output.track != app.editor.track {
             continue;
         }
-        if pitch {
-            let color = Color32::from_rgba_unmultiplied(215, 213, 220, 170);
-            let seconds_at=|px|app.editor.project.time.seconds_at(crate::model::ticks(
-                timeline::beat_at(r,&app.view.piano,px)));
-            let first=((seconds_at(r.left())-output.origin)*200.).floor().max(0.) as usize;
-            let last=((seconds_at(r.right())-output.origin)*200.).ceil().max(0.) as usize;
-            let curves:Vec<&[f32]>=if output.member_pitch.len()>1 {
-                output.member_pitch.iter().map(Vec::as_slice).collect()
-            }else{vec![&output.pitch]};
-            for curve in curves {
-            let mut line = Vec::new();
-            for i in first.saturating_sub(1)..last.saturating_add(2).min(curve.len()) {
-                let hz=curve[i];
-                let seconds = output.origin + i as f64 / 200.0;
-                let px = x(app, r, seconds);
-                if px < r.left() - 2.0 || px > r.right() + 2.0 {
-                    continue;
-                }
-                let midi = 69.0 + 12.0 * (hz / 440.0).log2();
-                if !midi.is_finite() {
-                    if line.len()>1{p.add(Shape::line(std::mem::take(&mut line),Stroke::new(1.,color)));}
-                    line.clear();
-                    continue;
-                }
-                let y = r.top() + (app.view.top_pitch - midi + 0.5) * app.view.row_height;
-                line.push(pos2(px, y));
-            }
-            if line.len() > 1 {
-                p.add(Shape::line(line, Stroke::new(1.0, color)));
-            }
-            }
-        }
+        let curves:Vec<&[f32]>=if output.member_pitch.len()>1 {
+            output.member_pitch.iter().map(Vec::as_slice).collect()
+        }else{vec![&output.pitch]};
+        pitch::draw(app, &p, r, output.origin, &curves);
     }
 }
 
