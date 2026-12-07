@@ -50,6 +50,7 @@ pub struct Archive {
     file: Mutex<File>,
     resources: HashMap<[u8; 16], Resource>,
     programs: Mutex<HashMap<[u8; 16], Arc<[Node]>>>,
+    pub(super) stages: Mutex<super::stage_cache::Cache>,
     keys: [[u8; 32]; 5],
     region1_offset: usize,
 }
@@ -276,6 +277,7 @@ impl Archive {
             file: Mutex::new(file),
             resources,
             programs: Mutex::new(HashMap::new()),
+            stages: Mutex::default(),
             keys,
             region1_offset: layout.regions[2].0,
         })

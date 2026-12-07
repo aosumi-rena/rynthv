@@ -1,11 +1,11 @@
 use super::decoration::KeyboardDecoration;
 use crate::ui::{
     scale::ScaleGuide,
-    theme::BLACK_ROW,
+    theme::palette::tokens,
 };
 use eframe::egui::*;
 
-const WHITE_KEY: Color32 = Color32::from_rgb(147, 145, 155);
+
 
 pub(in crate::ui::piano) fn white_index(pitch: i32) -> Option<i32> {
     match pitch.rem_euclid(12) {
@@ -87,26 +87,28 @@ impl KeyboardLayout {
             .map(|key| key.pitch as u8)
     }
 
-    pub fn draw(&self, ui: &Ui, active: Option<u8>, scale: ScaleGuide, accent: Color32) {
+    pub fn draw(&self, ui: &Ui, active: Option<u8>, midi: [u64; 2], scale: ScaleGuide, accent: Color32) {
         let painter = ui
             .painter()
             .with_clip_rect(self.rect.intersect(ui.clip_rect()));
-        painter.rect_filled(self.rect, 0, WHITE_KEY);
+        painter.rect_filled(self.rect, 0, tokens().white_key);
         let decoration = KeyboardDecoration::new(scale, accent);
         let fill = |key: &Key, normal| {
-            if active.is_some_and(|pitch| i32::from(pitch) == key.pitch) {
+            let held = u8::try_from(key.pitch).ok().filter(|p| *p < 128)
+                .is_some_and(|p| midi[usize::from(p / 64)] & (1_u64 << (p % 64)) != 0);
+            if held || active.is_some_and(|pitch| i32::from(pitch) == key.pitch) {
                 accent
             } else {
                 normal
             }
         };
         for key in &self.white {
-            painter.rect_filled(key.rect, 2, fill(key, WHITE_KEY));
+            painter.rect_filled(key.rect, 2, fill(key, tokens().white_key));
             decoration.draw(&painter, key, false, CornerRadius::same(2));
             painter.rect_stroke(
                 key.rect,
                 2,
-                Stroke::new(0.6, Color32::from_rgb(79, 77, 84)),
+                Stroke::new(0.6, tokens().white_key_edge),
                 StrokeKind::Inside,
             );
         }
@@ -117,7 +119,7 @@ impl KeyboardLayout {
                 sw: 0,
                 se: 2,
             };
-            painter.rect_filled(key.rect, rounding, fill(key, BLACK_ROW));
+            painter.rect_filled(key.rect, rounding, fill(key, tokens().black_key));
             decoration.draw(&painter, key, true, rounding);
         }
     }

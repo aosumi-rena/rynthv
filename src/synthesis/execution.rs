@@ -40,7 +40,25 @@ impl Cancellation {
 
 thread_local! {
     static CURRENT: RefCell<Option<Cancellation>> = const { RefCell::new(None) };
+    static PARALLEL: Cell<bool> = const { Cell::new(true) };
     static ZERO_GRU_WEIGHTS: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn parallel_enabled() -> bool {
+    PARALLEL.get()
+}
+
+pub(crate) fn scope_parallelism<T>(enabled: bool, run: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PARALLEL.set(self.0);
+        }
+    }
+    let previous = PARALLEL.get();
+    let _restore = Restore(previous);
+    PARALLEL.set(previous && enabled);
+    run()
 }
 
 pub(crate) fn zero_gru_weights() -> bool {

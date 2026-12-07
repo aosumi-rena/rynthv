@@ -5,6 +5,7 @@ mod geometry;
 mod gesture;
 mod interaction;
 mod transform;
+pub(crate) use extract::trace_selection;
 
 pub use commands::{anchor_copy, anchor_cut, anchor_duplicate, anchor_paste_text, anchor_shift_octave};
 pub(super) use draw::draw;

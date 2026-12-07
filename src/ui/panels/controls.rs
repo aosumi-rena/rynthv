@@ -13,7 +13,7 @@ pub(crate) fn section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
     ui.painter().hline(
         ui.available_rect_before_wrap().x_range(),
         ui.next_widget_position().y,
-        Stroke::new(1.0, EDGE),
+        Stroke::new(1.0, EDGE()),
     );
     padded(ui, |ui| {
         CollapsingHeader::new(RichText::new(title).font(section_title_font()))
@@ -32,7 +32,7 @@ pub(crate) fn field(ui: &mut Ui, text: &mut String) -> Response {
         TextEdit::singleline(text)
             .vertical_align(Align::Center)
             .margin(vec2(7.0, 5.0))
-            .background_color(BORDER),
+            .background_color(BORDER()),
     )
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn disabled_field(ui: &mut Ui, value: &str, dropdown: bool, reason: &
         rect,
         4,
         CONTROL_FILL,
-        Stroke::new(0.6, BUTTON),
+        Stroke::new(0.6, BUTTON()),
         StrokeKind::Inside,
     );
     let text_rect = Rect::from_min_max(
@@ -90,13 +90,13 @@ pub(crate) fn disabled_field(ui: &mut Ui, value: &str, dropdown: bool, reason: &
             Align2::LEFT_CENTER,
             value,
             FontId::proportional(12.0),
-            TEXT,
+            TEXT(),
         );
     if dropdown {
         Icon::ChevronDown.paint(
             ui,
             Rect::from_center_size(rect.right_center() - vec2(17.0, 0.0), Vec2::splat(12.0)),
-            MUTED,
+            MUTED(),
         );
     }
     response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, false, value));

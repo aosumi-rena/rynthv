@@ -25,6 +25,7 @@ struct Sample {
 struct Bounds {
     time: (i64, i64),
     pitch: (f64, f64),
+    tolerance: f64,
 }
 
 impl Bounds {
@@ -65,7 +66,7 @@ pub(super) fn extract(
             .max(reference.blick_absolute_begin),
         right.saturating_add(QUARTER).min(reference.visible_end()),
     );
-    let bounds = Bounds { time, pitch };
+    let bounds = Bounds { time, pitch, tolerance: VERTICAL_TOLERANCE };
     let exclusions: Vec<_> = super::controls(app).iter().filter_map(exclusion).collect();
     for piece in app.synthesis.visuals(owner).flat_map(|v|v.pieces()) {
 
@@ -104,12 +105,68 @@ fn exclusion(control: &PitchControl) -> Option<Bounds> {
         _ => return None,
     };
     Some(Bounds {
+        tolerance: VERTICAL_TOLERANCE,
         time: (
             time.0.saturating_sub(EXCLUSION_TIME),
             time.1.saturating_add(EXCLUSION_TIME),
         ),
         pitch: (pitch.0 - 0.25, pitch.1 + 0.25),
     })
+}
+
+pub(crate) fn trace_selection(app: &App, tolerance: f64) -> Result<Option<Vec<PitchPoint>>, String> {
+    let reference = app.editor.active_ref().ok_or("No active note group")?;
+    let group = app.editor.group().ok_or("No active note group")?;
+    let owner = OwnerId::new(reference.id);
+    let requests = &app.synthesis.planner.plan().requests;
+    let mut pieces: Vec<_> = app.synthesis.visuals(owner).flat_map(|v| v.pieces()).collect();
+    pieces.sort_unstable_by_key(|p| p.range.start);
+    let exclusions: Vec<_> = group.pitch_controls.iter().filter_map(exclusion).collect();
+    let mut intervals = Vec::new();
+    for (id, request) in requests.iter().filter(|(id, _)| id.0 == owner.0) {
+        if let Some((_,error)) = app.synthesis.failures.iter().find(|(failed, _)| failed == id) {
+            return Err(error.clone());
+        }
+        if !request.input.matches_project(&app.editor.project, app.editor.current_track(), reference, group) {
+            return Ok(None);
+        }
+    }
+    for note in group.notes.iter().filter(|note| app.editor.selected.contains(&note.id) && !note.muted()) {
+        let Some((left, right)) = reference.note_range(note) else { continue };
+        let mut cursor = left;
+        for &piece in pieces.iter().filter(|p| p.range.start < right && p.range.end > left) {
+            if !requests.iter().any(|(id, r)| id.0 == owner.0
+                && (std::sync::Arc::ptr_eq(&piece.snapshot.input, &r.input) || piece.snapshot.input == r.input)) {
+                continue;
+            }
+            if piece.range.end <= cursor { continue; }
+            if piece.range.start > cursor { return Ok(None); }
+            let end = right.min(piece.range.end);
+            let input = &piece.snapshot.input;
+            let (start_seconds, end_seconds) = (input.tempo.seconds_at(GlobalBlick(cursor)), input.tempo.seconds_at(GlobalBlick(end)));
+            if let Some(error) = piece.snapshot.data.phonemes.0.iter()
+                .filter(|p| p.start_seconds < end_seconds && p.end_seconds > start_seconds)
+                .find_map(|p| p.error.as_ref()) {
+                return Err(error.to_string());
+            }
+            let bounds = Bounds {
+                time: (cursor.saturating_sub(reference.blick_offset), end.saturating_sub(reference.blick_offset)),
+                pitch: (f64::NEG_INFINITY, f64::INFINITY),
+                tolerance,
+            };
+            intervals.push((piece,(cursor,end),bounds));
+            cursor = end;
+            if cursor >= right { break; }
+        }
+        if cursor < right { return Ok(None); }
+    }
+    let mut result = Vec::new();
+    for (piece, interval, bounds) in intervals {
+        collect(piece, interval, bounds, &exclusions, &mut result);
+    }
+    result.sort_unstable_by_key(|point| point.pos);
+    result.dedup_by_key(|point| point.pos);
+    Ok(Some(result))
 }
 
 fn collect(
@@ -187,7 +244,7 @@ fn emit(
             continue;
         }
         let mut worst = None;
-        let mut error = VERTICAL_TOLERANCE;
+        let mut error = bounds.tolerance;
         for index in first + 1..last {
             let residual = residual(samples[first], samples[last], samples[index]);
             if residual > error {

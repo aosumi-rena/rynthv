@@ -28,10 +28,10 @@ pub(super) fn players(app:&mut App,ui:&mut Ui) {
     let reset=ui.is_enabled()&&(response.double_clicked()||response.has_focus()&&ui.input(|i|i.key_pressed(Key::Home)));
     let delta=if ui.is_enabled()&&response.has_focus(){ui.input(|i|i32::from(i.key_pressed(Key::ArrowUp))-i32::from(i.key_pressed(Key::ArrowDown)))}else{0};
     let value=if reset{1}else if delta!=0{(original as i32+delta).clamp(1,16) as usize}else{drag.as_ref().map_or(original,|d|d.value)};
-    ui.painter().rect_filled(rect,4,if response.hovered(){BUTTON_HOVER}else{BORDER});
+    ui.painter().rect_filled(rect,4,if response.hovered(){BUTTON_HOVER()}else{BORDER()});
     ui.painter().text(rect.left_center()+vec2(24.,-10.),Align2::LEFT_CENTER,value.to_string(),FontId::proportional(28.),color);
     ui.painter().text(rect.left_center()+vec2(24.,18.),Align2::LEFT_CENTER,
-        crate::i18n::t(if value==1{"Player"}else{"Players"}),FontId::proportional(12.),TEXT);
+        crate::i18n::t(if value==1{"Player"}else{"Players"}),FontId::proportional(12.),TEXT());
     let area=Rect::from_min_max(rect.min+vec2(90.,12.),rect.max-vec2(12.,12.));
     let seats=if value<=8{8}else{18};let columns=if seats==8{8}else{6};
     let rows=seats/columns;let spacing=(area.width()/columns as f32).min(18.);
@@ -39,7 +39,7 @@ pub(super) fn players(app:&mut App,ui:&mut Ui) {
     for seat in 0..seats {
         let point=area.center()+vec2((seat%columns) as f32-(columns-1) as f32/2.,
             (seat/columns) as f32-(rows-1) as f32/2.)*vec2(spacing,16.);
-        ui.painter().circle_filled(point,4.5,if (first..first+value).contains(&seat){color}else{BUTTON});
+        ui.painter().circle_filled(point,4.5,if (first..first+value).contains(&seat){color}else{BUTTON()});
     }
     response.widget_info(||WidgetInfo::labeled(WidgetType::DragValue,ui.is_enabled(),crate::i18n::t("Ensemble")));
     if response.drag_stopped()||reset||delta!=0 {

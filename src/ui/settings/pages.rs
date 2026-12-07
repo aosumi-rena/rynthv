@@ -45,18 +45,6 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
         "Direct3D 12",
         crate::i18n::t("当前使用 GPU 渲染，暂不支持切换渲染后端"),
     );
-    section(ui, crate::i18n::t("Accent Colors"));
-    for (label, color, default) in [
-        ("Voice accent color", &mut app.preferences.voice_accent, [125,178,53]),
-        ("Instrument accent color", &mut app.preferences.instrument_accent, [72,156,229]),
-    ] {
-        row(ui, crate::i18n::t(label), |ui| {
-            ui.horizontal(|ui| {
-                ui.color_edit_button_srgb(color);
-                if ui.button(crate::i18n::t("重置")).clicked() { *color = default; }
-            });
-        });
-    }
     section(ui, crate::i18n::t("帮助和指导"));
     toggle(ui, crate::i18n::t("显示状态栏"), &mut app.preferences.show_status_bar);
     toggle(ui, crate::i18n::t("显示控件操作提示"), &mut app.preferences.control_hints);
@@ -81,7 +69,7 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
         ui.add(Label::new(status).truncate());
     });
     if let Some(error) = crate::ui::rocoflex::diagnostic(app) {
-        ui.label(RichText::new(crate::i18n::message(error)).color(crate::ui::theme::MUTED));
+        ui.label(RichText::new(crate::i18n::message(error)).color(crate::ui::theme::MUTED()));
     }
 }
 
@@ -103,7 +91,7 @@ pub(super) fn audio(app: &mut App, ui: &mut Ui) {
         ui.colored_label(Color32::from_rgb(218, 142, 126), crate::i18n::message(&error));
     }
     section(ui, crate::i18n::t("MIDI 输入"));
-    fixed(ui, crate::i18n::t("输入设备"), crate::i18n::t("未启用"), crate::i18n::t("MIDI 输入尚未接入"));
+    super::recording::midi_input(app, ui);
 }
 
 pub(super) fn editing(app: &mut App, ui: &mut Ui) {
@@ -112,6 +100,8 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
         crate::ui::slider::value(ui,"row-height",&mut app.view.row_height,12.,36.,crate::ui::state::ViewState::default().row_height,1.," px");
     });
     toggle(ui, crate::i18n::t("音符对齐网格"), &mut app.view.snap);
+    toggle(ui, crate::i18n::t("Prevent Note Overlap During Resizing"), &mut app.preferences.prevent_note_overlap_resize);
+    toggle(ui, crate::i18n::t("Prevent Note Overlap During Dragging/Note Creation"), &mut app.preferences.prevent_note_overlap_drag);
     row(ui, crate::i18n::t("网格精度"), |ui| {
         ComboBox::from_id_salt("settings-grid")
             .width(ui.available_width())
@@ -136,12 +126,6 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
             app.preferences.background_transparency=percent/100.;
         }
     });
-}
-
-pub(super) fn recording(ui: &mut Ui) {
-    fixed(ui, crate::i18n::t("录音输入设备"), crate::i18n::t("未启用"), crate::i18n::t("录音功能尚未接入"));
-    fixed(ui, crate::i18n::t("录音声道"), crate::i18n::t("未启用"), crate::i18n::t("录音功能尚未接入"));
-    section(ui, crate::i18n::t("录制"));
 }
 
 pub(super) fn rendering(app: &mut App, ui: &mut Ui) {

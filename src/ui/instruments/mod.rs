@@ -74,7 +74,7 @@ fn section(ui: &mut eframe::egui::Ui, title: &str, content: impl FnOnce(&mut efr
     ui.painter().hline(
         ui.available_rect_before_wrap().x_range(),
         ui.next_widget_position().y,
-        Stroke::new(1.0, crate::ui::theme::EDGE),
+        Stroke::new(1.0, crate::ui::theme::EDGE()),
     );
     Frame::new().inner_margin(16).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -86,7 +86,7 @@ fn section(ui: &mut eframe::egui::Ui, title: &str, content: impl FnOnce(&mut efr
 }
 fn native_label(key: &str) -> &str {
     let value = crate::i18n::t(key);
-    for prefix in ["Articulation_", "Mic_", "Reverb_", "Effects_"] {
+    for prefix in ["Articulation_", "Technique_", "Mic_", "Reverb_", "Effects_"] {
         if let Some(value) = value.strip_prefix(prefix) {
             return value;
         }

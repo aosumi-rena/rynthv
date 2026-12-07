@@ -1,5 +1,5 @@
 use super::Language;
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, path::{Path,PathBuf}};
 
 /// Installed phoneme spellings, descriptions and alphabet conversions.
 #[derive(Clone, Debug)]
@@ -30,12 +30,23 @@ impl PhonemeCatalog {
         cache.insert(key,(stamp,value.clone()));
         value
     }
+    pub(crate) fn original_table(directory: &Path, language: Language) -> PathBuf {
+        let stem = language.phone_set();
+        let standard = directory.join(format!("{stem}-phones.txt"));
+        if language == Language::Japanese || !standard.is_file() {
+            let legacy = directory.join(format!("{stem}.txt"));
+            if matches!(language, Language::Japanese | Language::English | Language::Mandarin | Language::Spanish) && legacy.is_file() {
+                return legacy;
+            }
+        }
+        standard
+    }
+
     pub fn source_stamp(directory: &Path, format: PhonemeFormat) -> Result<Vec<(std::path::PathBuf, u64, Option<std::time::SystemTime>)>, String> {
         let mut paths=vec![directory.join("phoneme-table.tsv")];
         if format==PhonemeFormat::Original || (format==PhonemeFormat::Auto && !paths[0].is_file()) {
             paths.clear();
-            paths.extend(Language::ALL.into_iter().map(|language|directory.join(format!("{}-phones.txt",language.phone_set()))));
-            paths.push(directory.join("japanese-romaji.txt"));
+            paths.extend(Language::ALL.into_iter().map(|language|Self::original_table(directory,language)));
         }
         paths.into_iter().filter(|path|path.is_file()).map(|path| {
             let metadata=std::fs::metadata(&path).map_err(|error|error.to_string())?;
@@ -86,8 +97,7 @@ impl PhonemeCatalog {
     fn load_original(directory:&Path)->Result<Self,String> {
         let mut entries=Vec::new();
         for language in Language::ALL {
-            let mut path=directory.join(format!("{}-phones.txt",language.phone_set()));
-            if language==Language::Japanese && directory.join("japanese-romaji.txt").is_file(){path=directory.join("japanese-romaji.txt");}
+            let path=Self::original_table(directory,language);
             if !path.is_file(){continue;}
             let source=std::fs::read_to_string(&path).map_err(|e|format!("{}: {e}",path.display()))?;
             for line in source.lines().filter(|line|!line.trim().is_empty()) {

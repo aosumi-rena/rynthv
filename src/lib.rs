@@ -1,3 +1,4 @@
+pub mod audio_analysis;
 pub mod midi;
 pub mod clipboard;
 pub mod model;

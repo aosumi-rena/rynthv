@@ -16,14 +16,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let (canvas, response) = crate::ui::graph_surface::canvas(ui, r, None, "dynamics-canvas");
     timeline::scroll(ui, &response, canvas, &mut app.view.piano, 10.0..=500.0);
     let pan=app.view_pan.drag(ui,crate::ui::view_pan::Target::InstrumentDynamics,canvas,app.gesture.is_none()&&app.group_gesture.is_none());
-    app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(0.0);
+    app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(app.view.piano.min_start);
     for (label, fraction) in [("fff",0.12),("mf",0.5),("ppp",0.88)] {
         ui.painter().text(
             pos2(r.left() + 8.0, r.top() + r.height() * fraction),
             Align2::LEFT_CENTER,
             label,
             FontId::proportional(12.0),
-            MUTED,
+            MUTED(),
         );
     }
     timeline::grid(

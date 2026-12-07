@@ -1,5 +1,5 @@
-use super::{archive::Archive,Microphones,Result};
-use crate::synthesis::instruments::{microphones::Mix,rooms::{self,hall::Hall}};
+use super::{archive::Archive, metadata::{self,Value}, room_response::MeasuredRoom, Microphones, Result};
+use crate::synthesis::instruments::{microphones::{Mix,split},rooms::{self,hall::Hall}};
 use std::{collections::VecDeque,path::Path,sync::atomic::{AtomicBool,Ordering}};
 
 pub(crate) enum RoomStream { Recorded(Microphones), Spatial(Box<Spatial>) }
@@ -10,10 +10,22 @@ pub(crate) struct Spatial {
 }
 impl RoomStream {
     pub fn new(path:&Path,selected:&[Mix],room:&str,pack:Option<&Path>,accept:bool,groups:&[usize])->Result<Self> {
-        let resources=pack.map(rooms::load).transpose()?;
-        let hall=resources.as_ref().and_then(|p|p.room(room)).is_some_and(|r|r.microphones.iter().any(|m|m.responses.iter().any(|r|r.channels==0)));
-        if !hall {return Microphones::from_room(path,selected,Some(room),pack,accept).map(Self::Recorded);}
-        let resources=resources.unwrap();let program=resources.program(room)?;
+        let archive=Archive::open(path,accept)?;
+        if room.is_empty() || selected.iter().all(|v|split(&v.name).0=="Close") {
+            return Microphones::new(&archive,selected,None).map(Self::Recorded);
+        }
+        let extra=metadata::extra(&archive)?;
+        if matches!(extra.get("room"),Some(Value::String(name)) if name==room) {
+            return Microphones::new(&archive,selected,None).map(Self::Recorded);
+        }
+        let resources=rooms::load(pack.ok_or("Instrument room pack not selected or installed")?)?;
+        let descriptor=resources.room(room).ok_or_else(||format!("Instrument room {room} absent"))?;
+        if !descriptor.microphones.iter().any(|m|m.responses.iter().any(|r|r.channels==0)) {
+            let correction=match extra.get("mic_correction_filters") {Some(Value::Id(id))=>Some(id),_=>None};
+            let measured=MeasuredRoom{pack:&resources,room:descriptor,correction};
+            return Microphones::new(&archive,selected,Some(measured)).map(Self::Recorded);
+        }
+        let program=resources.program(room)?;
         let center: [f64;2]=program.values(0x109,&[2])?.try_into().unwrap();
         let mut positions=Vec::new();let mut layout:Vec<Vec<(usize,usize)>>=Vec::new();
         for (group,&members) in groups.iter().enumerate() {
@@ -26,8 +38,8 @@ impl RoomStream {
         }
         let members=positions.len();
         let hall=Hall::new(program,selected,&positions)?;
-        let close:Vec<_>=selected.iter().filter(|v|v.name.starts_with("Close")).cloned().collect();
-        let close=if close.is_empty() {None}else{let archive=Archive::open(path,accept)?;Some(Microphones::new(&archive,&close)?)};
+        let close:Vec<_>=selected.iter().filter(|v|split(&v.name).0=="Close").cloned().collect();
+        let close=if close.is_empty() {None}else{Some(Microphones::new(&archive,&close,None)?)};
         Ok(Self::Spatial(Box::new(Spatial{hall,close,pending:VecDeque::new(),close_pending:VecDeque::new(),close_complete:false,emitted:0,members,layout})))
     }
     pub fn spatial(&self)->bool {matches!(self,Self::Spatial(_))}

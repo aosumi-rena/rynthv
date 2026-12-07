@@ -1,16 +1,32 @@
 use super::{Viewport, grid_step, x_at};
 use crate::{
-    model::{TimeAxis, beats},
+    model::{TimeAxis, beats, ticks},
     ui::theme::{EDGE, TEXT},
 };
 use eframe::egui::*;
 
-const BEAT_LINE: Color32 = Color32::from_rgb(70, 68, 73);
-const SUBDIVISION_LINE: Color32 = Color32::from_rgb(53, 52, 55);
-const BAR_LINE: Color32 = Color32::from_rgb(105, 102, 108);
 
 fn visible_end(rect: Rect, view: &Viewport) -> f64 {
     view.start + rect.width() as f64 / view.beat_width as f64
+}
+
+fn visible_bars(rect: Rect, view: &Viewport, time: &TimeAxis) -> impl Iterator<Item = (f64, i64)> {
+    let position = ticks(view.start);
+    let (index, start) = if position < 0 {
+        let length = time.meter_at(0).bar_length();
+        let index = position.div_euclid(length);
+        (index, index.saturating_mul(length))
+    } else {
+        let (index, start) = time.bar_at(position);
+        (i64::from(index), start)
+    };
+    let end = ticks(visible_end(rect, view));
+    std::iter::successors(Some((index, start)), move |&(index, start)| {
+        let meter = time.meter_at(index.clamp(0, i64::from(i32::MAX)) as i32);
+        Some((index + 1, start.checked_add(meter.bar_length())?))
+    })
+    .take_while(move |&(_, start)| start <= end)
+    .map(|(index, start)| (beats(start), index))
 }
 
 fn visible_steps(rect: Rect, view: &Viewport, step: f64) -> impl Iterator<Item = f64> {
@@ -29,15 +45,15 @@ pub fn grid(ui: &Ui, rect: Rect, view: &Viewport, time: &TimeAxis, step: f64) {
             rect.y_range(),
             Stroke::new(
                 if whole { 1.0 } else { 0.75 },
-                if whole { BEAT_LINE } else { SUBDIVISION_LINE },
+                if whole { crate::ui::theme::palette::tokens().beat_line } else { crate::ui::theme::palette::tokens().subdivision_line },
             ),
         );
     }
-    for (beat, _, _, _) in time.bars(visible_end(rect, view) + 1.0) {
+    for (beat, _) in visible_bars(rect, view, time) {
         painter.vline(
             x_at(rect, view, beat),
             rect.y_range(),
-            Stroke::new(1.0, BAR_LINE),
+            Stroke::new(1.0, crate::ui::theme::palette::tokens().bar_line),
         );
     }
 }
@@ -50,36 +66,36 @@ pub fn draw_ruler(ui: &Ui, rect: Rect, view: &Viewport, time: &TimeAxis, step: f
         painter.vline(
             x_at(rect, view, beat),
             baseline - 16.0..=baseline,
-            Stroke::new(1.0, BEAT_LINE),
+            Stroke::new(1.0, crate::ui::theme::palette::tokens().beat_line),
         );
     }
-    for (beat, index, _, _) in time.bars(visible_end(rect, view) + 1.0) {
+    for (beat, index) in visible_bars(rect, view, time) {
         let x = x_at(rect, view, beat);
-        painter.vline(x, baseline - 32.0..=baseline, Stroke::new(1.0, BAR_LINE));
+        painter.vline(x, baseline - 32.0..=baseline, Stroke::new(1.0, crate::ui::theme::palette::tokens().bar_line));
         let text =
-            painter.layout_no_wrap((index + 1).to_string(), FontId::proportional(12.0), TEXT);
+            painter.layout_no_wrap((index + 1).to_string(), FontId::proportional(12.0), TEXT());
         let pos = pos2(x + 7.0, baseline - 25.0 - text.size().y / 2.0);
         if Rect::from_min_size(pos, text.size()).intersects(painter.clip_rect()) {
-            painter.galley(pos, text, TEXT);
+            painter.galley(pos, text, TEXT());
         }
     }
-    painter.hline(rect.x_range(), baseline, Stroke::new(1.0, EDGE));
+    painter.hline(rect.x_range(), baseline, Stroke::new(1.0, EDGE()));
 }
 
 pub fn playhead_line(ui: &Ui, rect: Rect, view: &Viewport, position: i64) {
     let x = x_at(rect, view, beats(position));
     ui.painter()
         .with_clip_rect(rect.intersect(ui.clip_rect()))
-        .vline(x, rect.y_range(), Stroke::new(1.0, TEXT));
+        .vline(x, rect.y_range(), Stroke::new(1.0, TEXT()));
 }
 
 pub fn playhead(ui: &Ui, rect: Rect, baseline: f32, view: &Viewport, position: i64) {
-    playhead_color(ui,rect,baseline,view,position,TEXT);
+    playhead_color(ui,rect,baseline,view,position,TEXT());
 }
 
 pub fn hover_playhead(ui: &Ui, rect: Rect, baseline: f32, view: &Viewport, position: i64) {
     playhead_color(ui,rect,baseline,view,position,
-        Color32::from_rgba_unmultiplied(TEXT.r(),TEXT.g(),TEXT.b(),128));
+        Color32::from_rgba_unmultiplied(TEXT().r(),TEXT().g(),TEXT().b(),128));
 }
 
 fn playhead_color(ui: &Ui, rect: Rect, baseline: f32, view: &Viewport, position: i64, color: Color32) {

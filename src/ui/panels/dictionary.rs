@@ -125,7 +125,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
     ui.painter().hline(
         ui.available_rect_before_wrap().x_range(),
         ui.next_widget_position().y,
-        Stroke::new(1.0, EDGE),
+        Stroke::new(1.0, EDGE()),
     );
     padded(ui, |ui| {
         let dictionary = app.editor.project.dictionaries.get(&name).cloned();
@@ -182,7 +182,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         let height =
             (viewport_height - (ui.next_widget_position().y - content_top) - 32.0).max(210.0);
         Frame::new()
-            .fill(BACKGROUND)
+            .fill(BACKGROUND())
             .inner_margin(8)
             .show(ui, |ui| {
                 ui.set_min_height(height);
@@ -192,7 +192,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                 ui.horizontal(|ui| {
                     ui.add_sized(
                         vec2(half, 24.0),
-                        Label::new(RichText::new(crate::i18n::t("字词")).color(MUTED)),
+                        Label::new(RichText::new(crate::i18n::t("字词")).color(MUTED())),
                     );
                     ui.add_sized(vec2(phone_width,24.0),Label::new(crate::i18n::t("发音")));
                     ui.weak(crate::i18n::t("Phoneset"));

@@ -74,6 +74,23 @@ pub fn context_menu(app: &mut App, ui: &mut Ui, reference: &GroupRef) {
         }
         ui.close();
     }
+    let Some((track, _)) = app.editor.reference_by_id(reference.id) else { return };
+    let ids = app.editor.group_targets(track.id, reference.id);
+    let at = app.editor.transport.position;
+    if ui.add_enabled(ids.len() == 1 && app.editor.can_split_group(reference.id, at),
+        Button::new(crate::i18n::t("Split Group at Playhead"))).clicked() {
+        app.editor.split_group(reference.id, at);
+        ui.close();
+    }
+    if ui.add_enabled(ids.len() > 1 && app.editor.can_merge_groups(), Button::new(crate::i18n::t("Merge Groups"))).clicked() {
+        app.editor.merge_selected_groups();
+        ui.close();
+    }
+    let label = if app.editor.groups_muted(&ids) { "Unmute Group" } else { "Mute Group" };
+    if ui.button(crate::i18n::t(label)).clicked() {
+        app.editor.toggle_group_mute(&ids);
+        ui.close();
+    }
     let ordinary = app
         .editor
         .current_track()

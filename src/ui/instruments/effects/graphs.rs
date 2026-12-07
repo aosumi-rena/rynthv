@@ -47,19 +47,19 @@ pub(super) fn equalizer(ui:&mut Ui,value:&mut Value)->usize {
     }
     if ui.input(|i|i.key_pressed(Key::Escape)){drag=None;}
     ui.ctx().data_mut(|d|{d.insert_temp(selected_id,selected);if let Some(v)=drag{d.insert_temp(drag_id,v);}else{d.remove::<Drag>(drag_id);}});
-    let painter=ui.painter().with_clip_rect(rect);painter.rect_filled(rect,4,CANVAS);
-    for (f,label) in [(100.,"100"),(1000.,"1K"),(10000.,"10K")]{let x=lerp(area.x_range(),position(f));painter.vline(x,rect.y_range(),Stroke::new(0.5,BORDER));painter.text(pos2(x+4.,rect.bottom()-5.),Align2::LEFT_BOTTOM,label,FontId::proportional(9.),MUTED);}
-    let color=if ui.is_enabled(){TEXT}else{MUTED};
+    let painter=ui.painter().with_clip_rect(rect);painter.rect_filled(rect,4,CANVAS());
+    for (f,label) in [(100.,"100"),(1000.,"1K"),(10000.,"10K")]{let x=lerp(area.x_range(),position(f));painter.vline(x,rect.y_range(),Stroke::new(0.5,BORDER()));painter.text(pos2(x+4.,rect.bottom()-5.),Align2::LEFT_BOTTOM,label,FontId::proportional(9.),MUTED());}
+    let color=if ui.is_enabled(){TEXT()}else{MUTED()};
     let curve=(0..=160).map(|i|{let t=i as f32/160.;let gain=parameters.iter().map(|p|response(*p,frequency(t))).sum::<f64>() as f32;pos2(lerp(area.x_range(),t),y(gain))}).collect();
     painter.add(Shape::line(curve,Stroke::new(1.,color)));
-    for (i,p) in parameters.iter().enumerate(){let point=pos2(lerp(area.x_range(),position(f64::from(p.frequency))),y(p.gain));painter.circle_filled(point,7.,if i==selected&&ui.is_enabled(){TEXT}else{MUTED});
-        if i==0{painter.line_segment([point-vec2(3.,0.),point+vec2(3.,0.)],Stroke::new(1.,CANVAS));painter.line_segment([point-vec2(1.,3.),point+vec2(2.,0.)],Stroke::new(1.,CANVAS));}
-        else{painter.text(point,Align2::CENTER_CENTER,i.to_string(),FontId::proportional(10.),CANVAS);}
+    for (i,p) in parameters.iter().enumerate(){let point=pos2(lerp(area.x_range(),position(f64::from(p.frequency))),y(p.gain));painter.circle_filled(point,7.,if i==selected&&ui.is_enabled(){TEXT()}else{MUTED()});
+        if i==0{painter.line_segment([point-vec2(3.,0.),point+vec2(3.,0.)],Stroke::new(1.,CANVAS()));painter.line_segment([point-vec2(1.,3.),point+vec2(2.,0.)],Stroke::new(1.,CANVAS()));}
+        else{painter.text(point,Align2::CENTER_CENTER,i.to_string(),FontId::proportional(10.),CANVAS());}
     }
     selected
 }
 pub(super) fn compressor(ui:&mut Ui){
     let (rect,_)=ui.allocate_exact_size(vec2(ui.available_width(),128.),Sense::hover());
-    ui.painter().rect_filled(rect,4,CANVAS);
-    ui.painter().hline(rect.x_range(),rect.top()+rect.height()*0.267,Stroke::new(1.,MUTED));
+    ui.painter().rect_filled(rect,4,CANVAS());
+    ui.painter().hline(rect.x_range(),rect.top()+rect.height()*0.267,Stroke::new(1.,MUTED()));
 }

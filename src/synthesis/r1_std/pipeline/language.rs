@@ -1,6 +1,125 @@
 use super::{Result, ensure, StdError};
 use std::{collections::{HashMap, HashSet}, path::Path};
-pub(super) struct Language {
+use crate::{model::Language as BankLanguage, synthesis::score::R1Lexicon};
+
+pub(super) struct Language(Frontend);
+
+enum Frontend {
+    Japanese(Japanese),
+    Other(BankLanguage, Box<R1Lexicon>),
+}
+
+impl Language {
+    pub fn load(dir: &Path, language: BankLanguage, phones: &HashMap<String,usize>) -> Result<Self> {
+        if language == BankLanguage::Japanese {
+            return Ok(Self(Frontend::Japanese(Japanese::load(dir, phones)?)));
+        }
+        let frontend=R1Lexicon::load(dir,language,phones.contains_key("ll"))
+            .map_err(|e| StdError::Invalid(e.to_string()))?;
+        Ok(Self(Frontend::Other(language, Box::new(frontend))))
+    }
+
+    pub fn default_lyric(&self) -> &'static str {
+        if matches!(self.0, Frontend::Other(BankLanguage::English, _)) {".aa"} else {".a"}
+    }
+
+    pub fn resolve(&self, text: &str, phones: &HashMap<String,usize>, categories: &[(String,String)]) -> Result<Vec<Vec<usize>>> {
+        ensure(!text.is_empty() && text.len() <= 4096, "R1 lyric exceeds capacity")?;
+        if let Some(text) = text.strip_prefix('.') {
+            let p = text.split_whitespace().map(|p| phones.get(p).copied().ok_or_else(||
+                StdError::Unsupported(format!("Unknown phoneme: {p}"))))
+                .collect::<Result<Vec<_>>>()?;
+            ensure(!p.is_empty(), "R1 explicit lyric contains no phones")?;
+            if matches!(self.0, Frontend::Other(BankLanguage::English, _)) {
+                return Ok(english_array(&p, categories));
+            }
+            let tier = |phone: usize| match categories[phone].1.as_str() {
+                "vowel" | "diphthong" | "silence" => 0,
+                "coda" => -1,
+                _ => 1,
+            };
+            let mut groups: Vec<Vec<usize>> = Vec::new();
+            for (i, &phone) in p.iter().enumerate() {
+                if i == 0 || tier(phone) >= tier(p[i - 1]) { groups.push(Vec::new()); }
+                if categories[phone].1 == "silence" && !groups.last().unwrap().is_empty() {
+                    groups.push(Vec::new());
+                }
+                groups.last_mut().unwrap().push(phone);
+            }
+            return Ok(groups);
+        }
+        match &self.0 {
+            Frontend::Japanese(frontend) => frontend.resolve(text),
+            Frontend::Other(_, frontend) => {
+                let syllables=frontend.resolve(text)
+                    .map_err(|e| StdError::Unsupported(e.to_string()))?;
+                ensure(!syllables.is_empty() && syllables.iter().all(|s|!s.is_empty()),"R1 lyric produced no phones")?;
+                syllables.into_iter().map(|syllable| syllable.into_iter().map(|phone| {
+                    phones.get(&phone).copied().ok_or_else(|| StdError::Unsupported(format!("Unknown phoneme: {phone}")))
+                }).collect()).collect()
+            }
+        }
+    }
+}
+
+fn english_array(phones: &[usize], categories: &[(String,String)]) -> Vec<Vec<usize>> {
+    let class=|i:usize|categories[phones[i]].1.as_str();
+    let vowel=|i|matches!(class(i),"vowel"|"diphthong");
+    let mut tiers=vec![None;phones.len()];
+    for rising in [true,false] {
+        for i in 1..phones.len() {
+            if tiers[i].is_none() && vowel(i)==rising && vowel(i-1)!=rising {
+                tiers[i-1].get_or_insert(0);
+                tiers[i]=Some(-1);
+            }
+        }
+    }
+    for cluster in 0..4 {
+        for i in 0..phones.len()-1 {
+            let allowed=match cluster {
+                0=>categories[phones[i]].0=="s" && ["k","t","p","l","r"].contains(&categories[phones[i+1]].0.as_str()),
+                1=>!vowel(i) && class(i+1)=="liquid",
+                2=>!vowel(i) && class(i+1)=="semivowel",
+                _=>!vowel(i) && !vowel(i+1),
+            };
+            if allowed && tiers[i].is_none() {
+                tiers[i+1].get_or_insert(0);
+                tiers[i]=Some(1);
+            }
+        }
+    }
+    for i in 1..phones.len() {
+        if !vowel(i) {tiers[i].get_or_insert(-1);}
+    }
+    let mut groups=Vec::new();
+    let mut current=Vec::new();
+    let mut has_nucleus=false;
+    for (i,&phone) in phones.iter().enumerate() {
+        if i>0 && (tiers[i].is_none() || tiers[i-1].is_none() || tiers[i]>tiers[i-1]) {
+            if has_nucleus || groups.is_empty() {groups.push(std::mem::take(&mut current));}
+            else if let Some(previous)=groups.last_mut() {previous.append(&mut current);}
+            has_nucleus=false;
+        }
+        current.push(phone);
+        has_nucleus|=vowel(i);
+    }
+    if has_nucleus || groups.is_empty() {groups.push(current);}
+    else if let Some(previous)=groups.last_mut() {previous.append(&mut current);}
+    let mut split=Vec::new();
+    for group in groups {
+        let mut word=Vec::new();
+        for phone in group {
+            if categories[phone].1=="silence" {
+                if !word.is_empty(){split.push(std::mem::take(&mut word));}
+                split.push(vec![phone]);
+            } else {word.push(phone);}
+        }
+        if !word.is_empty(){split.push(word);}
+    }
+    split
+}
+
+struct Japanese {
     words: HashMap<String, Vec<usize>>,
     ascii_lengths: Vec<usize>,
     kana: HashMap<char, String>,
@@ -9,7 +128,7 @@ pub(super) struct Language {
     prefixes: HashSet<String>,
     lengths: Vec<usize>,
 }
-impl Language {
+impl Japanese {
     pub fn load(dir: &Path, phones: &HashMap<String, usize>) -> Result<Self> {
         let mut words = HashMap::new();
         for line in std::fs::read_to_string(dir.join("japanese-romaji-dict.txt"))?.lines() {
@@ -70,27 +189,7 @@ impl Language {
         lengths.sort_unstable_by(|a, b| b.cmp(a)); lengths.dedup();
         Ok(Self {words, ascii_lengths, kana, small, readings, prefixes, lengths})
     }
-    pub fn resolve(&self, text: &str, phones: &HashMap<String, usize>, categories: &[(String, String)]) -> Result<Vec<Vec<usize>>> {
-        ensure(!text.is_empty() && text.len() <= 4096, "R1 lyric exceeds capacity")?;
-        if let Some(text) = text.strip_prefix('.') {
-            let p = text.split(' ').map(|p| phones.get(p).copied().ok_or_else(||
-                StdError::Unsupported(format!("Unknown phoneme: {p}"))))
-                .collect::<Result<Vec<_>>>()?;
-            let tier = |phone: usize| match categories[phone].1.as_str() {
-                "vowel" | "diphthong" | "silence" => 0,
-                "coda" => -1,
-                _ => 1,
-            };
-            let mut groups: Vec<Vec<usize>> = Vec::new();
-            for (i, &phone) in p.iter().enumerate() {
-                if i == 0 || tier(phone) >= tier(p[i - 1]) { groups.push(Vec::new()); }
-                if categories[phone].1 == "silence" && !groups.last().unwrap().is_empty() {
-                    groups.push(Vec::new());
-                }
-                groups.last_mut().unwrap().push(phone);
-            }
-            return Ok(groups);
-        }
+    fn resolve(&self, text: &str) -> Result<Vec<Vec<usize>>> {
         let mut out = Vec::new();
         for token in text.split_whitespace() {
             if token.is_ascii() {

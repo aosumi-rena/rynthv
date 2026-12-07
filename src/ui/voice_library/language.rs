@@ -59,7 +59,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 28.0;
         ui.spacing_mut().button_padding = vec2(8.0, 5.0);
-        ui.visuals_mut().widgets.inactive.bg_fill = BORDER;
+        ui.visuals_mut().widgets.inactive.bg_fill = BORDER();
         ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
         ComboBox::from_id_salt("voice-language")
             .width(ui.available_width())
@@ -104,7 +104,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         }
     }
     ui.add_space(12.0);
-    ui.label(RichText::new(crate::i18n::t("辅音")).color(TEXT));
+    ui.label(RichText::new(crate::i18n::t("辅音")).color(TEXT()));
     ui.spacing_mut().item_spacing.y=0.0;
     for spec in crate::synthesis::parameters::CONSONANT_CONTROLS {
         super::parameters::control(app,ui,spec);

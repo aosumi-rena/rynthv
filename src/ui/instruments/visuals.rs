@@ -51,7 +51,7 @@ pub fn show(app: &App, ui: &Ui, r: Rect, pitch: bool) {
 pub fn waveform_lane(app: &App, ui: &Ui) {
     let r = ui.max_rect();
     let canvas = Rect::from_min_max(r.min + vec2(crate::ui::timeline::GUTTER, 0.0), r.max);
-    ui.painter().rect_filled(r, 0, crate::ui::theme::CANVAS);
+    ui.painter().rect_filled(r, 0, crate::ui::theme::CANVAS());
     timeline::grid(
         ui,
         canvas,

@@ -1,5 +1,5 @@
 use super::App;
-use crate::{editor::Editor, midi::MidiFile, model::beats, ui};
+use crate::{editor::Editor, midi::MidiFile, ui};
 use eframe::egui::Context;
 use std::{
     path::PathBuf,
@@ -169,16 +169,7 @@ impl App {
         };
         self.piano_collapsed = false;
         self.view.arrangement_collapsed = false;
-        if let Some(first) = self.editor.notes().first() {
-            let offset = self
-                .editor
-                .active_ref()
-                .map_or(0, |reference| reference.blick_offset);
-            let start = beats(first.onset + offset).floor().max(0.0);
-            self.view.piano.start = start;
-            self.view.arrangement.start = start;
-            self.view.top_pitch = (first.pitch + 9).clamp(12, 127) as f32;
-        }
+        self.focus_group_start();
         self.status = crate::lformat!(
             "已导入 {} 个音符到 {} 条音轨",
             summary.notes, summary.tracks

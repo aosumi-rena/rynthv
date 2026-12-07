@@ -18,8 +18,12 @@ pub struct PreparedPitchControls {
 
 impl PreparedPitchControls {
     pub(crate) fn new(input: &OwnerInput) -> Result<Option<Self>> {
+        Self::for_score(input, true)
+    }
+
+    pub(super) fn for_score(input: &OwnerInput, manual_mode: bool) -> Result<Option<Self>> {
         let transpose=crate::synthesis::parameters::transpose(&input.voice)?;
-        let saved = super::saved_pitch::SavedPitch::new(input)?;
+        let saved = super::saved_pitch::SavedPitch::new(input, manual_mode)?;
         Ok((saved.is_some() || !input.pitch_controls.is_empty()).then(|| Self {
             controls: input.pitch_controls.clone(),
             saved,
@@ -31,6 +35,10 @@ impl PreparedPitchControls {
     }
 
     pub fn sample(&self, origin: f64, step: f64, count: usize) -> Result<Vec<f32>> {
+        self.sample_with_prediction(origin, step, count, None)
+    }
+
+    pub(crate) fn sample_with_prediction(&self, origin: f64, step: f64, count: usize, prediction: Option<&[f32]>) -> Result<Vec<f32>> {
         if !origin.is_finite() || !step.is_finite() || step <= 0.0 {
             return Err(VoiceError::new("Invalid pitch control frame clock"));
         }
@@ -85,7 +93,8 @@ impl PreparedPitchControls {
                 }
                 let global = self.tempo.position_at(origin + frame as f64 * step).0;
                 let Some(local) = global.checked_sub(self.content_offset.0) else { continue; };
-                if let Some(pitch) = saved.sample(local) {
+                let predicted = prediction.and_then(|p| p.get(frame)).filter(|v| v.is_finite()).map(|&v| f64::from(v) - self.transpose);
+                if let Some(pitch) = saved.sample(local, predicted) {
                     let pitch = pitch + self.transpose;
                     if !pitch.is_finite() {
                         return Err(VoiceError::new("Invalid saved pitch value"));

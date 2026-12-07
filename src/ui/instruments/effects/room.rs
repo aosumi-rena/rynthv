@@ -54,17 +54,17 @@ pub(super) fn show(ui:&mut Ui,value:&mut Value,linked:&mut bool,color:Color32) {
     if response.drag_stopped()&&let Some(d)=drag.take(){value["positionX"]=json!(d.current[0]);value["positionY"]=json!(d.current[1]);}
     let current=drag.as_ref().map_or([super::number(value,"positionX",0.) as f32,super::number(value,"positionY",0.) as f32],|d|d.current);
     ui.ctx().data_mut(|d|{if let Some(v)=drag{d.insert_temp(id,v);}else{d.remove::<Drag>(id);}});
-    let p=ui.painter().with_clip_rect(rect);p.rect_filled(rect,4,CANVAS);
+    let p=ui.painter().with_clip_rect(rect);p.rect_filled(rect,4,CANVAS());
     if ui.is_enabled(){
         for i in -(size.ceil() as i32)/2..=(size.ceil() as i32)/2 {
-            let x=area.center().x+i as f32*pixels;p.vline(x,area.y_range(),Stroke::new(0.5,BORDER));
+            let x=area.center().x+i as f32*pixels;p.vline(x,area.y_range(),Stroke::new(0.5,BORDER()));
             let y=area.bottom()-i as f32*pixels;
-            if i>=0&&y>=area.top(){p.hline(area.x_range(),y,Stroke::new(0.5,BORDER));}
+            if i>=0&&y>=area.top(){p.hline(area.x_range(),y,Stroke::new(0.5,BORDER()));}
         }
-        p.hline(area.x_range(),area.bottom(),Stroke::new(1.,MUTED));
-        for offset in [-16.,16.] {Icon::Microphone.paint(ui,Rect::from_center_size(rect.center_bottom()+vec2(offset,-20.),vec2(19.,27.)),MUTED);}
+        p.hline(area.x_range(),area.bottom(),Stroke::new(1.,MUTED()));
+        for offset in [-16.,16.] {Icon::Microphone.paint(ui,Rect::from_center_size(rect.center_bottom()+vec2(offset,-20.),vec2(19.,27.)),MUTED());}
         p.circle_filled(position(current),6.,color);
-        p.text(rect.right_bottom()-vec2(8.,16.),Align2::RIGHT_CENTER,format!("{size}×{size}m"),FontId::proportional(10.),MUTED);
+        p.text(rect.right_bottom()-vec2(8.,16.),Align2::RIGHT_CENTER,format!("{size}×{size}m"),FontId::proportional(10.),MUTED());
     }
     super::knobs(ui,value,&[("size","Room Size",super::scale(5.,30.,15.,0.1,false," m")),
         ("reflectionGain","Reflection",super::scale(-15.,15.,0.,0.1,false," dB"))],None);

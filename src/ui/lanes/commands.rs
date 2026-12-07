@@ -268,6 +268,45 @@ fn capability_allowed(app: &App) -> bool {
         .is_none_or(|owner|super::parameter_unavailable(app,&owner.target).is_none())
 }
 
+pub fn can_simplify(app: &App) -> bool {
+    if app.gesture.is_some() || app.editor.is_editing() || app.editor.current_track().is_instrumental() || app.editor.current_track().is_instrument() {
+        return false;
+    }
+    if parameter_active(app) {
+        let lane = &app.parameter_lane.owner.as_ref().unwrap().target;
+        return app.parameter_lane.selected.len() != 1 && capability_allowed(app) && super::selection::editable(app, lane)
+            && app.editor.automation(lane).is_some_and(|c| c.points.len() >= 3);
+    }
+    app.piano_tool != crate::ui::piano::Tool::PitchAnchor && !crate::ui::phonemes::phoneme_active(app)
+        && !app.editor.selected.is_empty()
+}
+
+pub fn simplify_selected(app: &mut App) {
+    if !can_simplify(app) {return;}
+    app.commit_lyric();
+    let (targets, range) = if parameter_active(app) {
+        let target = app.parameter_lane.owner.as_ref().unwrap().target.clone();
+        let times = &app.parameter_lane.selected;
+        let range = if times.len() >= 2 { Some((*times.first().unwrap(),*times.last().unwrap())) }
+            else if !times.is_empty() { return; }
+            else if app.editor.selected.is_empty() { Some((i64::MIN,i64::MAX)) }
+            else { None };
+        (vec![target], range)
+    } else {
+        let Some(group) = app.editor.group() else {return;};
+        let targets = crate::model::Parameter::ALL.iter().cloned()
+            .chain(group.vocal_modes.keys().cloned().map(crate::model::Parameter::VocalMode))
+            .filter(|p| super::selection::editable(app,p) && super::parameter_unavailable(app,p).is_none()).collect();
+        (targets,None)
+    };
+    let targets: Vec<_> = targets.into_iter().map(|target| {
+        let (lo,hi) = super::accepted_parameter_range(app,&target);
+        (target,(hi-lo).abs()*0.025)
+    }).collect();
+    app.editor.simplify_parameters(&targets,range);
+    reconcile(app);
+}
+
 fn editable(app: &App) -> bool {
     app.parameter_lane
         .owner

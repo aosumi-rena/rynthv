@@ -50,7 +50,7 @@ pub(super) fn show(
             },
             _ => CornerRadius::ZERO,
         },
-        BORDER,
+        BORDER(),
     );
     let bounds = rect.shrink(12. * scale);
     let mut content = crate::ui::child(ui, bounds, ("microphone-strip", name));
@@ -79,10 +79,12 @@ pub(super) fn show(
         };
         column.vertical_centered(|ui| {
             let side = match key {
+                "" | "Front" => "Mic_Front",
+                "Back" => "Mic_Back",
+                "C" => "Mic_Center",
                 "L" => "Mic_Left",
                 "R" => "Mic_Right",
-                "C" => "Mic_Center",
-                _ => "Mic_Front",
+                _ => key,
             };
             let text = super::super::native_label(side);
             let (label, _) =
@@ -92,7 +94,7 @@ pub(super) fn show(
                 Align2::CENTER_CENTER,
                 text,
                 FontId::proportional(12. * font_scale),
-                MUTED,
+                MUTED(),
             );
             ui.add_space(5. * scale - ui.spacing().item_spacing.y);
             let changed = fader(ui, &mut gain, 420. * scale, scale, color);
@@ -153,7 +155,7 @@ fn fader(ui: &mut Ui, db: &mut f32, height: f32, scale: f32, color: Color32) -> 
     let painter = ui.painter();
     painter.line_segment(
         [pos2(x, top), pos2(x, bottom)],
-        Stroke::new(5. * scale, ROW),
+        Stroke::new(5. * scale, ROW()),
     );
     painter.line_segment(
         [pos2(x, y), pos2(x, bottom)],
@@ -163,20 +165,20 @@ fn fader(ui: &mut Ui, db: &mut f32, height: f32, scale: f32, color: Color32) -> 
         let y = bottom - ((v + 60.) / 66f32).powi(2) * (bottom - top);
         painter.line_segment(
             [pos2(x + 15. * scale, y), pos2(x + 20. * scale, y)],
-            Stroke::new(scale, MUTED.gamma_multiply(0.7)),
+            Stroke::new(scale, MUTED().gamma_multiply(0.7)),
         );
     }
     let handle = Rect::from_center_size(pos2(x, y), vec2(26., 42.) * scale);
-    painter.rect_filled(handle, 20. * scale, BUTTON_HOVER.gamma_multiply(0.9));
+    painter.rect_filled(handle, 20. * scale, BUTTON_HOVER().gamma_multiply(0.9));
     painter.rect_stroke(
         handle,
         20. * scale,
-        Stroke::new(scale, MUTED.gamma_multiply(0.5)),
+        Stroke::new(scale, MUTED().gamma_multiply(0.5)),
         StrokeKind::Inside,
     );
     painter.line_segment(
         [pos2(x - 8. * scale, y), pos2(x + 8. * scale, y)],
-        Stroke::new(2.5 * scale, TEXT),
+        Stroke::new(2.5 * scale, TEXT()),
     );
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Slider, true, crate::i18n::t("Gain")));
     changed

@@ -47,8 +47,7 @@ impl Metadata {
         Err(VoiceError::new("NOFS metadata index exceeds 64 blocks"))
     }
     fn member(&mut self,name:&[u8])->Result<Option<Vec<u8>>> {
-        let mut key=0x811c9dc5u32;
-        for byte in name {key=(key^((*byte as i8 as i32) as u32)).wrapping_mul(0x1000193);}
+        let key=crate::synthesis::r2_std::name_key(name);
         let Some(&offset)=self.members.get(&key) else {return Ok(None);};
         let block=self.block(offset,1)?;let mut reader=Reader::new(&block[6..block.len()-4]);
         require(reader.string()?==name,"NOFS display/configuration member collision")?;
@@ -96,13 +95,16 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
     let phoneset=if phoneset.is_empty(){configured_phoneset.clone()}else{phoneset};
     let validation=(||->Result<()> {
         require(language==configured_language&&phoneset==configured_phoneset,"STD language/phone metadata disagrees with its source configuration")?;
+        if let Some(model)=crate::synthesis::r2_std::PITCH_MODELS.iter().find(|name|metadata.members.contains_key(&crate::synthesis::r2_std::name_key(name.as_bytes()))) {
+            return Err(VoiceError::new(format!("Unsupported embedded pitch model ({model}). Select an R2 Standard voice that uses the shared pitch model.")));
+        }
         let encoded=config.flag("use_enc_only")?;
-        require((encoded&&language=="japanese"&&phoneset=="romaji")||(!encoded&&language=="mandarin"&&phoneset=="xsampa"),"Only Japanese romaji encoder-only and Mandarin xsampa stored R2 STD banks are supported")?;
+        require((encoded&&language=="japanese"&&phoneset=="romaji")||(!encoded&&matches!((language.as_str(),phoneset.as_str()),("mandarin","xsampa")|("english","arpabet"))),"Unsupported R2 STD language or source layout")?;
         require(config.flag("ac_enc")?&&config.flag("ac_thumb")?&&config.text("ac_ext")?=="lcod"&&config.text("voc_ext")?=="llsm"&&config.numbers("ac_order")?==[72.0],"R2 STD requires the supported LCOD72 source configuration")?;
         let models=config.strings("unitsynth")?;
-        require(models.len()==2&&models.iter().all(|n|n.is_empty()==encoded),"Unsupported R2 STD source-model declaration")?;
+        require(models.len()==2&&models.iter().all(|n|n.is_empty()==(encoded||language=="english")),"Unsupported R2 STD source-model declaration")?;
         let mappings=config.strings("group_mapdir")?;
-        require(!mappings.is_empty()&&mappings.len()<=12&&mappings.len()%3==0&&mappings.chunks_exact(3).all(|v|!v[0].is_empty()&&!v[1].is_empty()),"Unsupported R2 STD source-directory geometry")?;
+        require(!mappings.is_empty()&&mappings.len()<=4096&&mappings.len()%3==0&&mappings.chunks_exact(3).all(|v|!v[0].is_empty()&&!v[1].is_empty()),"Unsupported R2 STD source-directory geometry")?;
         let hop=config.numbers("ac_thop")?;
         require(hop.len()==2&&hop.iter().all(|v|v.is_finite()&&*v>0.0)&&hop[0]<2147483648.0&&(hop[0] as i32)>0,"Unsupported R2 STD source clock")?;
         let nyquist=if encoded{22050.0}else{24000.0};

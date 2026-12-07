@@ -14,8 +14,7 @@ pub(super) fn articulations(q: &Request, track: &Track, runtime: &Runtime) -> Re
     let rows: Vec<_> = names[range.clone()]
         .iter()
         .map(|name| {
-            let needs_aux =
-                crate::synthesis::instruments::articulation::needs_technique_auxiliary(name);
+            let needs_aux = entry.is_some_and(|e| e.auxiliary_articulations.contains(name));
             json!({"name":super::bounded(name),"requiresTechniqueAuxiliary":needs_aux})
         })
         .collect();

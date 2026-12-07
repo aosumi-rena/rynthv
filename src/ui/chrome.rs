@@ -34,6 +34,25 @@ pub(crate) fn shortcut_text(shortcut: &str) -> String {
     }
 }
 
+fn recent_menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
+    let mut next = None;
+    ui.add_enabled_ui(!app.preferences.recent_projects.is_empty(), |ui| {
+        ui.menu_button(crate::i18n::t("Open Recent"), |ui| {
+            for file in &app.preferences.recent_projects {
+                let title = file.file_name().unwrap_or(file.as_os_str()).to_string_lossy();
+                if ui.selectable_label(false, title.as_ref()).on_hover_text(file.display().to_string()).clicked() {
+                    next = Some(file.clone());
+                }
+            }
+            ui.separator();
+            let clear = ui.button(crate::i18n::t("Clear Recent Projects")).clicked();
+            if clear { app.preferences.recent_projects.clear(); }
+            if clear || next.is_some() { ui.close(); }
+        });
+    });
+    if let Some(file) = next { app.request_file(FileAction::OpenPath(file), ctx); }
+}
+
 pub fn menus(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     MenuBar::new().ui(ui, |ui| {
@@ -46,6 +65,8 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("打开…"), "Ctrl+O", true) {
                 app.request_file(FileAction::Open, &ctx);
             }
+            recent_menu(app, ui, &ctx);
+            if item(ui,crate::i18n::t("Open Recovery Folder"),"",true) { app.show_recovery_folder(); }
             ui.separator();
             if item(ui, crate::i18n::t("保存"), "Ctrl+S", true) {
                 app.save_project(false);
@@ -62,6 +83,12 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             }
             if item(ui, crate::i18n::t("导入音频…"), "", true) {
                 app.import_audio(None, &ctx);
+            }
+            if item(ui, crate::i18n::t("Export as MIDI…"), "", true) {
+                app.export_midi();
+            }
+            if item(ui, crate::i18n::t("Export current group as UST..."), "", app.can_export_current_group_ust()) {
+                app.export_current_group_ust();
             }
             if item(ui, crate::i18n::t("导出音频"), "", true) {
                 app.view.show(Column::Render);
@@ -146,6 +173,14 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("解除组链接"), "", app.editor.can_unlink_groups()) {
                 app.editor.unlink_groups();
             }
+            ui.menu_button(crate::i18n::t("参数"), |ui| {
+                if item(ui,crate::i18n::t("Simplify Parameters"),"Alt+S",super::lanes::can_simplify(app)) {
+                    super::lanes::simplify_selected(app);
+                }
+                if item(ui,crate::i18n::t("Trace Pitch into Control Points"),"",super::trace_pitch::available(app)) {
+                    super::trace_pitch::open(app);
+                }
+            });
             let split = app.editor.unison_split_count().is_ok_and(|n| n > 1)
                 && app.voice_inventory().and_then(|v|v.configuration.as_ref())
                     .is_some_and(|c|c.family == crate::synthesis::voice::VoiceFamily::Sv2);
@@ -184,10 +219,15 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
         });
         ui.menu_button(crate::i18n::t("走带控制"), |ui| {
             if item(ui, crate::i18n::t("播放 / 暂停"), "Space", true) {
+                app.stop_midi_recording(true);
                 app.editor.transport.toggle();
             }
             if item(ui, crate::i18n::t("停止"), "Ctrl+Space", true) {
+                app.stop_midi_recording(true);
                 app.editor.transport.stop();
+            }
+            if item(ui, crate::i18n::t("Record MIDI"), "R", app.can_toggle_midi_recording()) {
+                app.toggle_midi_recording();
             }
             ui.checkbox(&mut app.editor.transport.looping, crate::i18n::t("循环播放"));
             if item(ui, crate::i18n::t("跳到开头"), "", true) {
@@ -248,6 +288,10 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
             app.gesture = None;
             app.group_gesture = None;
         }
+        return;
+    }
+    if super::lanes::can_simplify(app) && command(Key::S, Modifiers::ALT) {
+        super::lanes::simplify_selected(app);
         return;
     }
     if command(Key::S, shift) {

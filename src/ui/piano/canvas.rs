@@ -31,7 +31,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.editor.group_focus=false;
         app.editor.track_focus=false;
     }
-    ui.painter().rect_filled(all, 0, PANEL);
+    ui.painter().rect_filled(all, 0, PANEL());
     let ruler = Rect::from_min_max(
         pos2(all.left() + GUTTER, all.top()),
         pos2(all.right(), all.top() + 38.0),
@@ -51,7 +51,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.gesture.is_none() && app.group_gesture.is_none(),
     );
     app.view.piano.start =
-        (app.view.piano.start - pan.x as f64 / app.view.piano.beat_width as f64).max(0.0);
+        (app.view.piano.start - pan.x as f64 / app.view.piano.beat_width as f64).max(app.view.piano.min_start);
     let response = ui.interact(canvas, Id::new("piano-canvas"), Sense::click_and_drag());
     if response.clicked() || response.drag_started() {
         app.editor.track_focus=false;
@@ -127,6 +127,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     super::background_notes::draw(app, ui, canvas);
     super::rendered::waveforms(app, ui, canvas, &groups);
     scene::draw_notes(app, ui, canvas, &groups);
+    crate::ui::recording::preview(app, ui, canvas);
     if !app.editor.current_track().is_instrument(){super::phonemes::draw(app,ui,canvas,&groups);}
     super::rendered::pitch(app, ui, canvas, &groups);
     super::pitch_edit::draw(app, ui, canvas, &groups);
@@ -254,6 +255,15 @@ fn interaction(
     }
     response.context_menu(|ui| {
         let selected = !app.editor.selected.is_empty();
+        let split = app.editor.selected_note_split();
+        if ui.add_enabled(split.is_some(), Button::new(crate::i18n::t("Split Group"))).clicked()
+            && let Some((reference, beat)) = split
+        {
+            app.commit_lyric();
+            app.editor.split_group(reference, beat);
+            ui.close();
+        }
+
         if !app.editor.current_track().is_instrument() && ui
             .add_enabled(selected, Button::new(crate::i18n::t("填入歌词…")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+L")))
             .clicked()

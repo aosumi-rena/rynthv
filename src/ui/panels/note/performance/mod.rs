@@ -19,20 +19,23 @@ pub(super) fn mode(app: &mut App, ui: &mut Ui) {
     let selected = selection.as_ref().ok().and_then(Option::as_ref);
     let enabled = editable(app, ui) && selected.is_some();
     let native_voice = uses_native_voice(app);
+    let manual_pitch = selected.map_or(Some(false), |selection| selection.manual_pitch);
     let mode = selected.map_or(Some(NoteMode::Singing), |selection| selection.mode);
     let clicked = ui
         .add_enabled_ui(enabled, |ui| {
             let (rect, _) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
-            ui.painter().rect_filled(rect, 3, BACKGROUND);
+            ui.painter().rect_filled(rect, 3, BACKGROUND());
             let mut clicked = None;
-            for (index, value, label) in
-                [(0, NoteMode::Singing, crate::i18n::t("歌唱")), (1, NoteMode::Rap, crate::i18n::t("说唱"))]
-            {
+            let buttons = [(NoteMode::Singing, false, "歌唱"), (NoteMode::Rap, false, "说唱"), (NoteMode::Singing, true, "Manual")];
+            let count = if native_voice { 3 } else { 2 };
+            for (index, &(value, manual, label)) in buttons[..count].iter().enumerate() {
+                let active = mode == Some(value) && (!native_voice || manual_pitch == Some(manual));
+                let width = rect.width() / count as f32;
                 let half = Rect::from_min_max(
-                    pos2(rect.left() + rect.width() * index as f32 * 0.5, rect.top()),
+                    pos2(rect.left() + width * index as f32, rect.top()),
                     pos2(
-                        rect.left() + rect.width() * (index + 1) as f32 * 0.5,
+                        rect.left() + width * (index + 1) as f32,
                         rect.bottom(),
                     ),
                 )
@@ -44,32 +47,32 @@ pub(super) fn mode(app: &mut App, ui: &mut Ui) {
                 }
                 let response =
                     button_ui.interact(half, ui.id().with(("mode", index)), Sense::click());
-                if mode == Some(value) || response.hovered() {
+                if active || response.hovered() {
                     ui.painter().rect_filled(
                         half,
                         3,
                         if response.hovered() {
-                            BUTTON_HOVER
+                            BUTTON_HOVER()
                         } else {
-                            BUTTON
+                            BUTTON()
                         },
                     );
                 }
                 ui.painter().text(
                     half.center(),
                     Align2::CENTER_CENTER,
-                    label,
+                    crate::i18n::t(label),
                     FontId::proportional(12.0),
                     if !supported {
-                        MUTED.gamma_multiply(0.5)
-                    } else if mode == Some(value) {
-                        TEXT
+                        MUTED().gamma_multiply(0.5)
+                    } else if active {
+                        TEXT()
                     } else {
-                        MUTED
+                        MUTED()
                     },
                 );
                 if response.clicked() {
-                    clicked = Some(value);
+                    clicked = Some((value, manual));
                 }
                 if !supported {
                     response.on_disabled_hover_text(crate::i18n::t("此声库暂不支持说唱模式"));
@@ -78,9 +81,9 @@ pub(super) fn mode(app: &mut App, ui: &mut Ui) {
             clicked
         })
         .inner;
-    if let Some(mode) = clicked {
+    if let Some((mode, manual)) = clicked {
         app.commit_lyric();
-        app.editor.set_note_mode(mode);
+        app.editor.set_note_mode(mode, native_voice.then_some(manual));
     }
     if selected.is_some_and(|selection| selection.mode.is_none()) {
         ui.weak(crate::i18n::t("多个模式"));
@@ -127,7 +130,9 @@ pub(super) fn expression(app: &mut App, ui: &mut Ui) {
         ui.weak(crate::i18n::t("此声库暂不支持演绎坐标"));
     }
     ui.add_space(8.0);
-    if selected.is_none_or(|selection| selection.mode != Some(NoteMode::Rap)) {
+    if native_voice && selected.is_some_and(|s| s.manual_pitch == Some(true)) {
+        manual_controls(app, ui, enabled);
+    } else if selected.is_none_or(|selection| selection.mode != Some(NoteMode::Rap)) {
         vibrato(app, ui, selected, enabled && !crate::ui::phoneme_candidates::standard_voice(app));
     }
     if let Some(selection) = selected.filter(|selection| selection.mode != Some(NoteMode::Singing))
@@ -141,6 +146,29 @@ pub(super) fn expression(app: &mut App, ui: &mut Ui) {
         ui.weak(crate::i18n::message(&error));
     } else if selected.is_none() {
         ui.weak(crate::i18n::t("在钢琴卷帘中选择音符"));
+    }
+}
+
+fn manual_controls(app: &mut App, ui: &mut Ui, enabled: bool) {
+    let values = app.editor.manual_pitch_selection();
+    for (control, (current, inherited)) in crate::model::MANUAL_PITCH_CONTROLS.into_iter().zip(values) {
+        if control.key == "tF0VbrStart" {
+            ui.separator();
+            ui.label(crate::i18n::t("Vibrato"));
+        }
+        let span = control.max - control.min;
+        let mut position = ((current.unwrap_or(inherited) - control.min) / span).clamp(0.0, 1.0);
+        let text = current.map_or_else(|| crate::i18n::t("多个值").to_owned(),
+            |v| format!("{v:.3} {}", control.unit));
+        let mut response = ui.add_enabled_ui(enabled, |ui| widgets::labeled_slider(
+            ui, crate::i18n::t(control.label), text, &mut position, current.is_none(),
+            ((inherited - control.min) / span).clamp(0.0, 1.0),
+        )).inner;
+        let reset = enabled && response.double_clicked();
+        if reset { response.mark_changed(); }
+        interaction::apply(app, ui.ctx(), &response, PerformanceParameter::Manual(control.key), |editor| {
+            editor.update_manual_pitch(control.key, (!reset).then_some(control.min + position * span));
+        });
     }
 }
 

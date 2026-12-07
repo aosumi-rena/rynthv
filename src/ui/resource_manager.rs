@@ -101,7 +101,7 @@ pub fn header(
                 .color(INK),
         );
         if rect.width() >= 800. {
-            ui.label(RichText::new(category).size(13.).color(MUTED));
+            ui.label(RichText::new(category).size(13.).color(MUTED()));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             close = ui
@@ -138,10 +138,10 @@ pub fn search(ui: &mut Ui, query: &mut String, width: f32, hint: &str) {
         .rect_filled(rect, 5, Color32::from_rgb(43, 43, 43));
     let center = rect.left_center() + vec2(19., -1.);
     ui.painter()
-        .circle_stroke(center, 5.5, Stroke::new(1.8, TEXT));
+        .circle_stroke(center, 5.5, Stroke::new(1.8, TEXT()));
     ui.painter().line_segment(
         [center + vec2(4., 4.), center + vec2(9., 9.)],
-        Stroke::new(1.8, TEXT),
+        Stroke::new(1.8, TEXT()),
     );
     let has_text = !query.is_empty();
     let mut input = child(
@@ -198,7 +198,7 @@ pub fn toolbar_style(ui: &mut Ui) {
 }
 pub fn sorting(ui: &mut Ui, sort: &mut Sort) {
     let reverse=ui.layout().main_dir()==Direction::RightToLeft;
-    if !reverse {ui.label(RichText::new(crate::i18n::t("排序方式")).color(MUTED));}
+    if !reverse {ui.label(RichText::new(crate::i18n::t("排序方式")).color(MUTED()));}
     ComboBox::from_id_salt("resource-manager-sort")
         .width(90.)
         .selected_text(sort.label())
@@ -207,16 +207,16 @@ pub fn sorting(ui: &mut Ui, sort: &mut Sort) {
                 ui.selectable_value(sort, s, s.label());
             }
         });
-    if reverse {ui.label(RichText::new(crate::i18n::t("排序方式")).color(MUTED));}
+    if reverse {ui.label(RichText::new(crate::i18n::t("排序方式")).color(MUTED()));}
 }
 pub fn more(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(26.), Sense::click());
     if response.hovered() {
-        ui.painter().rect_filled(rect, 13, BORDER);
+        ui.painter().rect_filled(rect, 13, BORDER());
     }
     for offset in [-5., 0., 5.] {
         ui.painter()
-            .circle_filled(rect.center() + vec2(0., offset), 1.5, MUTED);
+            .circle_filled(rect.center() + vec2(0., offset), 1.5, MUTED());
     }
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     Popup::menu(&response).show(content);
@@ -230,14 +230,14 @@ pub fn details_action(ui: &mut Ui, expanded: &mut Option<String>, database_id: &
 }
 pub fn action_button(ui: &mut Ui, label: &str, size: Vec2, enabled: bool, outline: bool) -> Response {
     let button = Button::new(RichText::new(label).size(13.).color(if !enabled {
-        MUTED
+        MUTED()
     } else if outline {
         ACCENT
     } else {
         SURFACE
     }))
     .corner_radius(13)
-    .stroke(Stroke::new(0.8, if enabled { ACCENT } else { BORDER }));
+    .stroke(Stroke::new(0.8, if enabled { ACCENT } else { BORDER() }));
     let fill = if !enabled || outline { CARD } else { ACCENT };
     super::prompt::action_button(ui, button, size, enabled, fill)
 }

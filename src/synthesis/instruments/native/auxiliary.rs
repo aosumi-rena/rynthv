@@ -1,4 +1,4 @@
-use super::{Result,archive::Archive,id,program::Program,score::{self,Note,Record},tensor::Tensor};
+use super::{Result,archive::Archive,id,score::{self,Note,Record},tensor::Tensor};
 use super::super::{Entry,InstrumentSettings};
 use std::sync::{Arc,atomic::AtomicBool};
 
@@ -14,7 +14,7 @@ pub fn open(entry:&Entry, accept_any_v4_signature: bool)->Result<Arc<Archive>> {
 
 pub fn execute(archive:&Arc<Archive>, program:&str, inputs:Vec<(u32,Tensor)>, output:u32,
     cancel:Arc<AtomicBool>)->Result<Tensor> {
-    Program::new(archive.clone(),id(program),cancel)?.run(inputs,&[])?.remove(&output)
+    super::stage_cache::run(archive,id(program),inputs,&[],cancel)?.remove(&output)
         .ok_or_else(||format!("Instrument output {output} absent"))
 }
 

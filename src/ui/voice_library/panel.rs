@@ -25,12 +25,37 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     section(ui, crate::i18n::t("参数"), |ui| super::parameters::show(app, ui));
     section(ui, crate::i18n::t("调音"), |ui| super::tuning::show(app,ui));
+    if selected_entry(app).and_then(|entry| entry.family).is_some_and(|family| {
+        matches!(family, super::VoiceFamily::Sv1 | super::VoiceFamily::R1Std | super::VoiceFamily::R2Std)
+    }) && !app.editor.current_track().is_instrumental() && !app.editor.current_track().is_instrument() {
+        section(ui, crate::i18n::t("Manual Pitch Defaults"), |ui| manual_defaults(app, ui));
+    }
     if super::experiments::available(app) {
         section(ui,crate::i18n::t("实验功能"),|ui|super::experiments::show(app,ui));
     }
     section(ui, crate::i18n::t("调式音阶"), |ui| {
         crate::ui::scale::controls::panel(app, ui);
     });
+}
+
+fn manual_defaults(app: &mut App, ui: &mut Ui) {
+    for control in crate::model::MANUAL_PITCH_CONTROLS.into_iter().filter(|c| c.supports_voice_default()) {
+        let track = app.editor.current_track();
+        let reference = app.editor.active_ref().unwrap_or(&track.main_ref);
+        let value = |r: &crate::model::GroupRef| r.extra.get("voice")?.get(control.key)?.as_f64().filter(|v| v.is_finite());
+        let inherited = (reference.id != track.main_ref.id).then(|| value(&track.main_ref)).flatten().unwrap_or(control.initial);
+        let current = value(reference).unwrap_or(inherited);
+        let id = reference.id;
+        let output = crate::ui::slider::Slider::new(ui.make_persistent_id((control.key,id,app.editor.revision)),
+            crate::i18n::t(control.label), current, control.min, control.max, inherited)
+            .suffix(control.unit).numeric(true).show(ui);
+        if let Some(change) = output.change {
+            app.commit_lyric();
+            if let Err(error) = app.editor.set_manual_voice_default(id, control, (!change.reset).then_some(change.value)) {
+                app.error = Some(error);
+            }
+        }
+    }
 }
 
 fn version(app: &mut App, ui: &mut Ui) {
@@ -51,7 +76,7 @@ fn version(app: &mut App, ui: &mut Ui) {
     let mut revision = None;
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 28.0;
-        ui.visuals_mut().widgets.inactive.bg_fill = BORDER;
+        ui.visuals_mut().widgets.inactive.bg_fill = BORDER();
         ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
         ComboBox::from_id_salt("voice-revision")
             .width(ui.available_width())
@@ -111,7 +136,7 @@ fn section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
     ui.painter().hline(
         ui.available_rect_before_wrap().x_range(),
         y,
-        Stroke::new(1.0, EDGE),
+        Stroke::new(1.0, EDGE()),
     );
     Frame::new()
         .inner_margin(Margin {

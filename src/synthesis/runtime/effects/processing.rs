@@ -1,7 +1,7 @@
 use super::*;
 use crate::synthesis::audio::ChannelLayout;
 
-pub(super) fn tail(configuration:&Configuration)->usize {
+pub(in crate::synthesis::runtime) fn tail(configuration:&Configuration)->usize {
     (24000+configuration.reverb.map_or(0,|p|(p.decay*48000.0)as usize)).min(960000)
 }
 impl Effects {

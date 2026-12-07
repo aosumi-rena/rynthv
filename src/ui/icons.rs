@@ -46,7 +46,7 @@ pub enum Icon {
     Effects,
     Dynamics,
     InstrumentAutomation,
-    Staccato, Tenuto, Accent, Slur, Tremolo, Breath, Harmonics, Fall, Trill,
+    Staccato, Tenuto, Accent, Slur, Portamento, Tremolo, Breath, Harmonics, Scoop, Doit, Fall, Stopped, Trill,
     Reset, SmartArticulation,
 }
 impl Icon {
@@ -56,6 +56,10 @@ impl Icon {
             Self::Tenuto => Image::new(include_image!("../../assets/icons/rinstx/tenuto.svg")),
             Self::Accent => Image::new(include_image!("../../assets/icons/rinstx/accent.svg")),
             Self::Slur => Image::new(include_image!("../../assets/icons/rinstx/legato.svg")),
+            Self::Portamento => Image::new(include_image!("../../assets/icons/rinstx/portamento.svg")),
+            Self::Scoop => Image::new(include_image!("../../assets/icons/rinstx/scoop.svg")),
+            Self::Doit => Image::new(include_image!("../../assets/icons/rinstx/doit.svg")),
+            Self::Stopped => Image::new(include_image!("../../assets/icons/rinstx/stopped.svg")),
             Self::Tremolo => Image::new(include_image!("../../assets/icons/rinstx/tremolo.svg")),
             Self::Breath => Image::new(include_image!("../../assets/icons/rinstx/breath.svg")),
             Self::Harmonics => Image::new(include_image!("../../assets/icons/rinstx/harmonic.svg")),
@@ -187,11 +191,11 @@ impl Widget for IconButton {
         let hovered = response.hovered() && enabled;
         if (self.framed && !self.shared_background) || self.selected || hovered {
             let fill = if self.selected || response.is_pointer_button_down_on() {
-                self.background.unwrap_or(BUTTON_ACTIVE)
+                self.background.unwrap_or(BUTTON_ACTIVE())
             } else if hovered {
-                BUTTON_HOVER
+                BUTTON_HOVER()
             } else {
-                self.background.unwrap_or(BUTTON)
+                self.background.unwrap_or(BUTTON())
             };
             ui.painter().rect_filled(rect, 3, fill);
         }
@@ -199,11 +203,11 @@ impl Widget for IconButton {
             ui.painter().rect_stroke(rect, 3, Stroke::new(1.0, color), StrokeKind::Inside);
         }
         let tint = self.tint.unwrap_or_else(|| if self.selected {
-            TEXT
+            TEXT()
         } else if self.framed {
-            ICON_TOOL
+            ICON_TOOL()
         } else {
-            MUTED
+            MUTED()
         });
         let tint = if enabled {
             tint

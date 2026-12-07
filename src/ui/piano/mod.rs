@@ -25,6 +25,7 @@ pub use pitch_anchor::{
     anchor_paste_text, anchor_shift_octave,
 };
 pub use pitch_edit::end_pitch_frame;
+pub(crate) use pitch_anchor::trace_selection;
 use std::collections::BTreeSet;
 pub use toolbar::toolbar;
 pub const TOOLBAR_HEIGHT: f32 = 32.0;
@@ -63,6 +64,7 @@ pub enum Gesture {
     Notes {
         origin: Pos2,
         notes: Vec<Note>,
+        neighbors: Vec<crate::editor::note_overlap::Neighbor>,
         kind: NoteDrag,
         anchor: i64,
         movement: Option<Box<crate::editor::note_movement::NoteMovement>>,
@@ -71,6 +73,7 @@ pub enum Gesture {
         origin: Pos2,
         id: EntityId,
         onset: i64,
+        neighbors: Vec<crate::editor::note_overlap::Neighbor>,
     },
     Select {
         origin: Pos2,

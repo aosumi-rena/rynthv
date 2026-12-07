@@ -49,12 +49,12 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                     Align2::LEFT_TOP,
                     &entry.vendor,
                     FontId::proportional(12.),
-                    MUTED,
+                    MUTED(),
                 );
             meta.spacing_mut().interact_size.y = 22.;
             meta.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(10);
-            meta.visuals_mut().widgets.inactive.bg_fill = BUTTON;
-            meta.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON;
+            meta.visuals_mut().widgets.inactive.bg_fill = BUTTON();
+            meta.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON();
             let mut revision = entry.selection.revision;
             ComboBox::from_id_salt("version")
                 .width(90.)
@@ -99,7 +99,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                 .unwrap_or_else(|| crate::i18n::t("Instrument").to_owned());
             let galley = ui
                 .painter()
-                .layout_no_wrap(label, FontId::proportional(11.), TEXT);
+                .layout_no_wrap(label, FontId::proportional(11.), TEXT());
             let badge = Rect::from_min_size(
                 tags.min,
                 vec2((galley.size().x + 18.).min(tags.width()), 22.),
@@ -109,7 +109,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
             ui.painter().with_clip_rect(badge).galley(
                 badge.left_center() + vec2(9., -galley.size().y / 2.),
                 galley,
-                TEXT,
+                TEXT(),
             );
             let current = super::current(app).is_some_and(|e| e.selection == entry.selection);
             let available = entry.auxiliary.is_some();
@@ -144,7 +144,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                 },
                 label,
                 FontId::proportional(11.),
-                if !available { Color32::from_rgb(218, 142, 126) } else if current { ACCENT } else { MUTED },
+                if !available { Color32::from_rgb(218, 142, 126) } else if current { ACCENT } else { MUTED() },
             );
             let menu_rect = Rect::from_min_size(rect.right_top() - vec2(24., 2.), Vec2::splat(26.));
             let mut menu = child(ui, menu_rect, ui.id().with("instrument-actions"));

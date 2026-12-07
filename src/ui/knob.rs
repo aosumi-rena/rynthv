@@ -70,12 +70,12 @@ pub fn show(ui:&mut Ui,id:Id,width:f32,label:&str,source:f64,scale:Scale)->Optio
             edit.surrender_focus();ui.ctx().data_mut(|d|d.remove::<Entry>(input_id));
         }else{entry.frame=frame;ui.ctx().data_mut(|d|d.insert_temp(input_id,entry));}
     }
-    let p=ui.painter();let active=if ui.is_enabled(){TEXT}else{MUTED};
-    arc(p,center,18.0,1.0,BUTTON);arc(p,center,18.0,scale.position(value) as f32,active);
-    p.circle(center,13.0,BORDER,Stroke::new(0.8,BUTTON));
+    let p=ui.painter();let active=if ui.is_enabled(){TEXT()}else{MUTED()};
+    arc(p,center,18.0,1.0,BUTTON());arc(p,center,18.0,scale.position(value) as f32,active);
+    p.circle(center,13.0,BORDER(),Stroke::new(0.8,BUTTON()));
     let angle=(135.0+270.0*scale.position(value) as f32).to_radians();
     p.line_segment([center,center+vec2(angle.cos(),angle.sin())*11.0],Stroke::new(2.0,active));
-    if !editing {let caption=if response.hovered()||response.dragged()||caption_response.hovered(){format!("{}{}",scale.text(value),scale.suffix)}else{label.to_owned()};p.text(rect.center_bottom()-vec2(0.0,12.0),Align2::CENTER_CENTER,caption,FontId::proportional(12.0),MUTED);}
+    if !editing {let caption=if response.hovered()||response.dragged()||caption_response.hovered(){format!("{}{}",scale.text(value),scale.suffix)}else{label.to_owned()};p.text(rect.center_bottom()-vec2(0.0,12.0),Align2::CENTER_CENTER,caption,FontId::proportional(12.0),MUTED());}
     response.widget_info(||WidgetInfo::labeled(WidgetType::Slider,ui.is_enabled(),label));
     commit.filter(|v|*v!=source)
 }

@@ -4,7 +4,7 @@ use crate::{
 };
 use eframe::egui::{self, Ui};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -21,37 +21,48 @@ pub(super) fn source_choices(ui: &mut Ui, choice: &mut usize, labels: &[&str]) -
 }
 
 pub(super) fn file_field(ui: &mut Ui, path: &mut Option<PathBuf>) -> bool {
-    let before = path.clone();
-    let mut picked = false;
-    row(ui, "DNNI", |ui| {
+    model_field(ui, "DNNI", path)
+}
+
+pub(in crate::ui) fn model_field(ui: &mut Ui, label: &str, path: &mut Option<PathBuf>) -> bool {
+    let mut value = path.clone().unwrap_or_default();
+    if !path_field(ui, label, &mut value, |dialog| dialog.add_filter("DNNI", &["dnni"]).pick_file()) {
+        return false;
+    }
+    *path = (!value.as_os_str().is_empty()).then_some(value);
+    true
+}
+
+pub(super) fn path_field(
+    ui: &mut Ui,
+    label: &str,
+    path: &mut PathBuf,
+    pick: impl FnOnce(rfd::FileDialog) -> Option<PathBuf>,
+) -> bool {
+    let mut changed = false;
+    row(ui, label, |ui| {
         if ui.button(t("ROCOFLEX_BROWSE")).clicked() {
-            let mut dialog = rfd::FileDialog::new().add_filter("DNNI", &["dnni"]);
-            if let Some(parent) = path.as_deref().and_then(Path::parent) {
+            let mut dialog = rfd::FileDialog::new();
+            if let Some(parent) = path.parent() {
                 dialog = dialog.set_directory(parent);
             }
-            if let Some(selected) = dialog.pick_file() {
-                *path = Some(selected);
-                picked = true;
+            if let Some(selected) = pick(dialog) {
+                *path = selected;
+                changed = true;
             }
         }
-        if let Some(file) = path.clone() {
-            if clear_button(ui).clicked() {
-                *path = None;
-            }
-            ui.add(
-                egui::Label::new(
-                    file.file_name()
-                        .unwrap_or(file.as_os_str())
-                        .to_string_lossy(),
-                )
-                .truncate(),
-            )
-            .on_hover_text(file.display().to_string());
-        } else {
+        if !path.as_os_str().is_empty() && clear_button(ui).clicked() {
+            path.clear();
+            changed = true;
+        }
+        if path.as_os_str().is_empty() {
             ui.label(t("尚未指定"));
+        } else {
+            ui.add(egui::Label::new(path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()).truncate())
+                .on_hover_text(path.display().to_string());
         }
     });
-    *path != before || picked
+    changed
 }
 
 pub(super) fn donor_field<T>(

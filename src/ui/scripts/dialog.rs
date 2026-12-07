@@ -31,7 +31,7 @@ impl Pending{
     pub fn show(&mut self,ctx:&Context,numeric_slider:bool)->Option<Value>{
         let mut choice=None;
         let response=Modal::new(Id::new("script-dialog"))
-            .frame(Frame::new().fill(Color32::from_rgb(61,59,64)).corner_radius(4).stroke(Stroke::new(0.5,theme::MUTED)).inner_margin(24))
+            .frame(Frame::new().fill(Color32::from_rgb(61,59,64)).corner_radius(4).stroke(Stroke::new(0.5,theme::MUTED())).inner_margin(24))
             .show(ctx,|ui|{
                 ui.set_width(312.);ui.spacing_mut().item_spacing.y=12.;
                 ui.label(RichText::new(&self.form.title).font(FontId::new(14.,FontFamily::Name("SectionTitle".into()))));
@@ -51,7 +51,7 @@ impl Pending{
                     let width=(ui.available_width()-8.*(count-1.))/count;
                     ui.spacing_mut().item_spacing.x=8.;
                     let label=crate::i18n::t(if yes_no{"Yes"}else{"确定"});
-                    let confirm=Button::new(RichText::new(label).color(theme::CANVAS));
+                    let confirm=Button::new(RichText::new(label).color(theme::CANVAS()));
                     if crate::ui::prompt::action_button(ui,confirm,vec2(width,32.),true,theme::accent(ui)).clicked(){choice=Some(if yes_no{"Yes"}else{"Ok"});}
                     if yes_no&&ui.add_sized(vec2(width,32.),Button::new(crate::i18n::t("No"))).clicked(){choice=Some("No");}
                     if self.form.buttons!="Ok"&&ui.add_sized(vec2(width,32.),Button::new(crate::i18n::t("取消"))).clicked(){choice=Some("Cancel");}

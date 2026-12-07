@@ -232,7 +232,7 @@ fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool) -> Response {
         Align2::LEFT_TOP,
         entry.localized_display_name(),
         section_title_font(),
-        if enabled { TEXT } else { MUTED },
+        if enabled { TEXT() } else { MUTED() },
     );
     painter.text(
         content.min + vec2(0.0, 23.0),
@@ -242,7 +242,7 @@ fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool) -> Response {
             VoiceAvailability::Unsupported(reason) => reason.clone(),
         },
         FontId::proportional(12.0),
-        MUTED,
+        MUTED(),
     );
     let mut x = content.left();
     let mut tags = Vec::new();
@@ -251,16 +251,16 @@ fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool) -> Response {
     }
     tags.extend(entry.languages.iter().map(|s| language_tag(s)));
     for tag in tags {
-        let galley = painter.layout_no_wrap(tag.to_owned(), FontId::proportional(10.5), TEXT);
+        let galley = painter.layout_no_wrap(tag.to_owned(), FontId::proportional(10.5), TEXT());
         let badge = Rect::from_min_size(
             pos2(x, content.top() + 44.0),
             vec2(galley.size().x + 8.0, 18.0),
         );
-        painter.rect_filled(badge, 2, BUTTON_ACTIVE);
+        painter.rect_filled(badge, 2, BUTTON_ACTIVE());
         painter.galley(
             badge.left_center() + vec2(4.0, -galley.size().y / 2.0),
             galley,
-            TEXT,
+            TEXT(),
         );
         x = badge.right() + 4.0;
     }

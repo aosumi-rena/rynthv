@@ -12,7 +12,7 @@ pub(super) fn for_frames(
     execute: impl Fn(usize, &mut [f32]) -> Result<(), MatrixError> + Send + Sync,
 ) -> Result<(), MatrixError> {
     let frames = output.len() / channels;
-    if frames < 8 || output.len() < MIN_PARALLEL_VALUES {
+    if frames < 8 || output.len() < MIN_PARALLEL_VALUES || !crate::synthesis::execution::parallel_enabled() {
         return execute(0, output);
     }
     let pool = pool().map_err(MatrixError::Parallel)?;

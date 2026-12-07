@@ -7,6 +7,10 @@ impl Spanish {
         let nuclei=catalog.for_language(crate::model::Language::Spanish).filter(|e|matches!(e.category.as_str(),"vowel"|"diphthong")).map(|e|e.symbol.clone()).collect();
         Ok(Self {nuclei, system: catalog.uses_system_symbols()})
     }
+    pub(super) fn split(&self, phones: Vec<String>) -> Vec<Vec<String>> {
+        split_nuclei(phones, &self.nuclei)
+    }
+
     pub(super) fn resolve(&self, lyrics: &str, european: bool) -> Result<Vec<Vec<String>>> {
         let mut result=Vec::new();
         for word in lyrics.split_whitespace() {

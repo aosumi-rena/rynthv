@@ -177,7 +177,7 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
             .hint_text(if mixed { crate::i18n::t("多个值") } else { crate::i18n::t("自动") })
             .vertical_align(Align::Center)
             .margin(vec2(7.0, 5.0))
-            .background_color(crate::ui::theme::BORDER).desired_width(ui.available_width()).show(ui);
+            .background_color(crate::ui::theme::BORDER()).desired_width(ui.available_width()).show(ui);
     let language=notes.first().and_then(|note|crate::ui::phoneme_candidates::language(app,note));
     let xsampa=crate::ui::phoneme_candidates::xsampa_enabled(app) && notes.first().is_some_and(|note|note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
     let candidates=crate::ui::phoneme_candidates::show(app,ui,&output,&mut draft.text,language,xsampa);

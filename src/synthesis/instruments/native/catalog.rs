@@ -164,6 +164,7 @@ pub fn scan(settings: &InstrumentSettings, cancel: Arc<AtomicBool>) -> Result<Ca
                                     std::fs::metadata(p).is_ok_and(|m| m.len() <= 8 * 1024 * 1024)
                                 })
                                 .and_then(|path| std::path::absolute(path).ok());
+                            let vocabulary = super::vocabulary::read(&root, nonce)?;
                             mains.push(Entry {
                                 selection: selection.clone(),
                                 name,
@@ -179,7 +180,8 @@ pub fn scan(settings: &InstrumentSettings, cancel: Arc<AtomicBool>) -> Result<Ca
                                 room,
                                 artwork,
                                 explicit_vibrato: super::protocol::Protocol::from_main(&a)?.explicit_vibrato(),
-                                articulations: super::articulation::supported(&root)?,
+                                articulations: vocabulary.supported(),
+                                auxiliary_articulations: vocabulary.auxiliary_only(),
                             });
                         } else if a.contains(&id(PROGRAMS[0]))
                             && a.contains(&id(PROGRAMS[1]))

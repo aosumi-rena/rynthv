@@ -78,11 +78,15 @@ impl Lane {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Viewport {
+    #[serde(skip)]
+    pub min_start: f64,
     pub start: f64,
     pub beat_width: f32,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ViewState {
+    #[serde(skip)]
+    timeline_revision: Option<(crate::model::EntityId, u64)>,
     pub columns: Vec<Column>,
     #[serde(skip)]
     pub auto_hidden: std::collections::HashSet<Column>,
@@ -112,6 +116,7 @@ pub struct ViewState {
 impl Default for ViewState {
     fn default() -> Self {
         Self {
+            timeline_revision: None,
             columns: vec![Column::Editor],
             auto_hidden: Default::default(),
             focused_panel: None,
@@ -121,10 +126,12 @@ impl Default for ViewState {
             arrangement_height: 264.0,
             arrangement_collapsed: false,
             piano: Viewport {
+                min_start: 0.0,
                 start: 0.0,
                 beat_width: 160.0,
             },
             arrangement: Viewport {
+                min_start: 0.0,
                 start: 0.0,
                 beat_width: 20.0,
             },
@@ -145,6 +152,27 @@ impl Default for ViewState {
     }
 }
 impl ViewState {
+    pub fn sync_timeline_bounds(&mut self, editor: &crate::editor::Editor) {
+        let revision = (editor.instance, editor.revision);
+        if self.timeline_revision == Some(revision) {
+            return;
+        }
+        let mut first = 0;
+        for track in &editor.project.tracks {
+            for reference in track.visible_references() {
+                first = first.min(reference.blick_absolute_begin);
+            }
+            if let Some((start, _)) = track.audio_window() {
+                first = first.min(editor.project.time.position_at(start));
+            }
+        }
+        for view in [&mut self.piano, &mut self.arrangement] {
+            view.min_start = crate::model::beats(first);
+            view.start = view.start.max(view.min_start);
+        }
+        self.timeline_revision = Some(revision);
+    }
+
     pub fn show(&mut self, column: Column) {
         if !self.columns.contains(&column) { self.toggle(column); }
         self.focused_panel = Some(column);
@@ -197,7 +225,6 @@ impl ViewState {
             && (28.0..=1000.0).contains(&self.arrangement_height)
             && [&self.piano, &self.arrangement].iter().all(|v| {
                 v.start.is_finite()
-                    && v.start >= 0.0
                     && v.beat_width.is_finite()
                     && v.beat_width>0.0
             })

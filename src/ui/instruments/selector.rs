@@ -15,9 +15,9 @@ pub(super) fn card(app: &mut App, ui: &mut Ui) {
         rect,
         5,
         if response.hovered() {
-            BUTTON_HOVER
+            BUTTON_HOVER()
         } else {
-            BORDER
+            BORDER()
         },
     );
     let art = Rect::from_min_max(rect.min + vec2(22.0, 18.0), rect.max - vec2(22.0, 52.0));
@@ -27,12 +27,12 @@ pub(super) fn card(app: &mut App, ui: &mut Ui) {
         Align2::CENTER_CENTER,
         crate::i18n::t(name),
         FontId::proportional(15.0),
-        TEXT,
+        TEXT(),
     );
     Icon::ChevronDown.paint(
         ui,
         Rect::from_center_size(rect.max - vec2(20.0, 25.0), Vec2::splat(12.0)),
-        MUTED,
+        MUTED(),
     );
     if std::mem::take(&mut app.resource_picker_requested) {
         app.synthesis.instruments.ensure_scan(ui.ctx());
@@ -51,10 +51,10 @@ pub(super) fn artwork(ui: &Ui, art: Rect, entry: Option<&crate::synthesis::instr
                 .fit_to_exact_size(art.size())
                 .paint_at(ui, art);
         } else {
-            Icon::Instrument.paint(ui, art.shrink(24.0), TEXT);
+            Icon::Instrument.paint(ui, art.shrink(24.0), TEXT());
         }
     } else {
-        Icon::Instrument.paint(ui, art.shrink(24.0), MUTED);
+        Icon::Instrument.paint(ui, art.shrink(24.0), MUTED());
     }
 }
 
@@ -210,21 +210,21 @@ fn pick(
                         Align2::LEFT_TOP,
                         name,
                         section_title_font(),
-                        if available { TEXT } else { MUTED },
+                        if available { TEXT() } else { MUTED() },
                     );
                     painter.text(
                         content.min + vec2(0., 23.),
                         Align2::LEFT_TOP,
                         crate::i18n::t(&entry.vendor),
                         FontId::proportional(12.),
-                        MUTED,
+                        MUTED(),
                     );
                     painter.text(
                         content.min + vec2(0., 44.),
                         Align2::LEFT_TOP,
                         format!("v{}", entry.selection.revision),
                         FontId::proportional(11.),
-                        MUTED,
+                        MUTED(),
                     );
                     response
                         .widget_info(|| WidgetInfo::labeled(WidgetType::Button, available, name));

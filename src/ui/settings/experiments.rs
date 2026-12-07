@@ -67,6 +67,31 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
     if settings.enabled || app.synthesis.library.settings.instruments.waveform_override_enabled {
         ui.push_id("waveform-override", |ui| super::waveform::show(app, ui));
     }
+    if settings.enabled {
+        let config = &mut app.preferences.alignment;
+        section(ui, crate::i18n::t("Audio to Notes"));
+        toggle(ui, crate::i18n::t("Use TIFA + GAME for audio transcription"), &mut config.enabled);
+        if config.enabled {
+            ui.collapsing("GAME", |ui| {
+                super::override_controls::path_field(ui, crate::i18n::t("GAME executable (optional)"),
+                    &mut config.game_executable, rfd::FileDialog::pick_file);
+                transcription_tool(ui, &mut config.game, config.game_executable.as_os_str().is_empty());
+            });
+            ui.collapsing("TIFA", |ui| transcription_tool(ui, &mut config.tifa, true));
+        }
+    }
     if settings!=before {app.synthesis.set_experiments(settings);}
     if let Some(error)=app.synthesis.library.settings_error() {ui.colored_label(eframe::egui::Color32::LIGHT_RED,crate::i18n::message(error));}
+}
+
+
+fn transcription_tool(ui: &mut Ui, tool: &mut rynthv::audio_analysis::alignment::Tool, python: bool) {
+    use super::override_controls::path_field;
+    if python {
+        path_field(ui, crate::i18n::t("Repository folder"), &mut tool.repository, rfd::FileDialog::pick_folder);
+    }
+    path_field(ui, crate::i18n::t("Model file"), &mut tool.model, rfd::FileDialog::pick_file);
+    if python {
+        path_field(ui, crate::i18n::t("Python interpreter"), &mut tool.python, rfd::FileDialog::pick_file);
+    }
 }

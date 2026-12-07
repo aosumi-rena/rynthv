@@ -18,18 +18,9 @@ pub struct Microphones {
     pub emitted: usize,
 }
 impl Microphones {
-    pub fn from_path(path: &std::path::Path, selected: &[super::super::microphones::Mix],
-        accept_any_v4_signature: bool) -> Result<Self> {
-        let archive=Archive::open(path, accept_any_v4_signature)?;
-        Self::new(&archive, selected)
-    }
-    pub fn from_room(path: &std::path::Path, selected: &[super::super::microphones::Mix],
-        room: Option<&str>, pack: Option<&std::path::Path>, accept_any_v4_signature: bool) -> Result<Self> {
-        let archive=Archive::open(path, accept_any_v4_signature)?;
-        Self::from_response(room_response::prepare(&archive, selected, room, pack)?)
-    }
-    pub fn new(a: &Archive, selected: &[super::super::microphones::Mix]) -> Result<Self> {
-        Self::from_response(room_response::prepare(a, selected, None, None)?)
+    pub(super) fn new(a: &Archive, selected: &[super::super::microphones::Mix],
+        measured: Option<room_response::MeasuredRoom<'_>>) -> Result<Self> {
+        Self::from_response(room_response::prepare(a, selected, measured)?)
     }
     fn from_response(response: room_response::Response) -> Result<Self> {
         let width=response.width;

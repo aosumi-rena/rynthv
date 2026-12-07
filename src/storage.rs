@@ -1,6 +1,8 @@
 use crate::model::*;
 use std::{collections::HashSet, fs, io::Write, path::Path};
 
+pub mod sv1_migration;
+pub mod ust_export;
 mod identity;
 mod audio;
 mod instrument;
@@ -56,6 +58,10 @@ impl ProjectFormat {
 pub fn synchronize_audio_references(project: &mut Project) { audio::save(project); }
 
 pub fn load(path: &Path) -> Result<Project, String> {
+    load_versioned(path).map(|(project, _)| project)
+}
+
+pub fn load_versioned(path: &Path) -> Result<(Project, Option<i32>), String> {
     if fs::metadata(path).map_err(|e| e.to_string())?.len() > 64 * 1024 * 1024 {
         return Err("工程超过 64 MiB 读取上限".into());
     }
@@ -65,10 +71,10 @@ pub fn load(path: &Path) -> Result<Project, String> {
 }
 
 pub fn load_svp_bytes(bytes: &[u8], path: &Path) -> Result<Project, String> {
-    decode_project(bytes, path, ProjectFormat::Svp)
+    decode_project(bytes, path, ProjectFormat::Svp).map(|(project, _)| project)
 }
 
-fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Project, String> {
+fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<(Project, Option<i32>), String> {
     let bytes = if format==ProjectFormat::Tlpx {bytes} else {
         let bytes=bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(bytes);
         bytes.trim_ascii_end().strip_suffix(&[0]).unwrap_or(bytes).trim_ascii_end()
@@ -86,6 +92,10 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Pr
             for track in &mut project.tracks { track.rocoflex = None; }
         }
         ProjectFormat::Rvp|ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
+    }
+    let sv1 = (format == ProjectFormat::Svp && project.version <= sv1_migration::SV1_VERSION_MAX).then_some(project.version);
+    if sv1.is_some_and(|version| version < 120) {
+        project.extra.insert("instantModeEnabled".into(), serde_json::Value::Bool(false));
     }
     project.version = RVP_VERSION;
     audio::load(&mut project)?;
@@ -106,7 +116,7 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Pr
     {
         group.notes.sort_by_key(|n| n.onset);
     }
-    Ok(project)
+    Ok((project, sv1))
 }
 
 pub fn save(path: &Path, project: &Project) -> Result<(), String> {

@@ -59,7 +59,7 @@ pub struct Specification {
 }
 
 pub struct Track {
-    spec: Specification,
+    spec: Arc<Specification>,
     state: Option<State>,
     pub parts: Vec<Arc<RenderedAudio>>,
     pub pending: Option<std::ops::Range<usize>>,
@@ -102,7 +102,7 @@ impl Mixer {
             if self.job.as_ref().is_some_and(|j|j.id==spec.id) { self.job=None; }
             let begin=spec.references.iter().filter_map(|r|sources.get(r)).map(|o|o.source.origin).min().unwrap_or(0).max(0) as usize;
             let end=spec.references.iter().filter_map(|r|sources.get(r)).map(|o|o.source.expected_end).max().unwrap_or(0).max(0) as usize;
-            self.tracks.insert(spec.id,Track {spec,state:None,parts:Vec::new(),pending:Some(begin..end),error:None,complete:false});
+            self.tracks.insert(spec.id,Track {spec:Arc::new(spec),state:None,parts:Vec::new(),pending:Some(begin..end),error:None,complete:false});
         }
         self.tracks.retain(|id,_|retained.contains(id));
         if self.job.as_ref().is_some_and(|j|!retained.contains(&j.id)) { self.job=None; }
@@ -150,46 +150,20 @@ impl Mixer {
             if let Some((id,origin,_,until,done,input))=candidate {
                 let track=self.tracks.get_mut(&id).unwrap();
                 let mut state=track.state.take();
-                let main=track.spec.entry.main.clone();let mics=track.spec.microphones.clone();let settings=track.spec.effects.clone();
-                let room=track.spec.room.clone();let room_pack=track.spec.room_pack.clone();
-                let performance=track.spec.performance.clone();
-                let accept_any_v4_signature = track.spec.accept_any_v4_signature;
+                let spec=Arc::clone(&track.spec);
                 let hash=track.spec.hash;let cancel=Arc::new(AtomicBool::new(false));let stop=cancel.clone();let wake=ctx.clone();
                 let (tx,rx)=mpsc::channel();let (pcm_tx,pcm)=mpsc::channel();
                 thread::spawn(move || {
                     let result=(|| -> Result<(State,bool),String> {
-                        let groups:Vec<_>=input.iter().map(|s|s.players.max(1)).collect();
-                        let mut state=match state.take() {Some(s)=>s,None=> {
-                            let microphones=RoomStream::new(&main,&mics,&room,room_pack.as_deref(),accept_any_v4_signature,&groups)?;
-                            let layout=microphones.layout();
-                            let lanes=layout.len().max(1);
-                            State{effects:(0..lanes).map(|_|Processor::new(&settings)).collect(),microphones,layout,origin,cursor:origin}
-                        }};
-                        let mut emit=|at:usize,mut samples:Vec<f32>|->Result<(),String> {
-                            let position=state.origin+at as i64;
-                            if position<0 {let skip=(position.unsigned_abs() as usize).saturating_mul(2).min(samples.len());samples.drain(..skip);}
-                            if !samples.is_empty() {
-                                let audio=RenderedAudio::new(48000,position.max(0) as f64/48000.,ChannelLayout::Stereo,samples).map_err(|e|e.to_string())?;
-                                pcm_tx.send(Arc::new(audio)).map_err(|_|"Instrument mix cancelled")?;wake.request_repaint();
-                            }Ok(())
+                        let mut state=match state.take() {
+                            Some(state)=>state,
+                            None=>State::new(&spec, &input, &spec.effects, origin)?,
                         };
-                        while state.cursor<until {
-                            if stop.load(Ordering::Acquire) {return Err("Instrument mix cancelled".into());}
-                            let count=(until-state.cursor).min(4096) as usize;
-                            let spatial=state.microphones.spatial();
-                            let mut block=vec![vec![[0.;4];count];state.effects.len()];
-                            for (lane,frames) in block.iter_mut().enumerate() {
-                                if spatial {
-                                    for &(source,member) in &state.layout[lane] {
-                                        input[source].add(state.cursor,frames,&performance[source],Some(member));
-                                    }
-                                }else{for (source,controls) in input.iter().zip(&performance) {source.add(state.cursor,frames,controls,None);}}
-                                state.effects[lane].process(frames);
-                            }
-                            state.microphones.feed(&block,count,false,&stop,&mut emit)?;
-                            state.cursor+=count as i64;
-                        }
-                        if done {state.microphones.feed(&vec![Vec::new();state.effects.len()],0,true,&stop,&mut emit)?;}
+                        state.render(&input,&spec.performance,until,done,&stop,&mut |audio| {
+                            pcm_tx.send(audio).map_err(|_|"Instrument mix cancelled")?;
+                            wake.request_repaint();
+                            Ok(())
+                        })?;
                         Ok((state,done))
                     })();
                     let _=tx.send(result);wake.request_repaint();
@@ -198,5 +172,71 @@ impl Mixer {
             }
         }
         changed
+    }
+}
+
+impl State {
+    fn new(spec: &Specification, input: &[Source], effects: &Configuration, origin: i64) -> Result<Self, String> {
+        let groups = input.iter().map(|s| s.players.max(1)).collect::<Vec<_>>();
+        let microphones = RoomStream::new(&spec.entry.main, &spec.microphones, &spec.room,
+            spec.room_pack.as_deref(), spec.accept_any_v4_signature, &groups)?;
+        let layout = microphones.layout();
+        let effects = (0..layout.len().max(1)).map(|_| Processor::new(effects)).collect();
+        Ok(Self { effects, microphones, layout, origin, cursor: origin })
+    }
+
+    fn render(&mut self, input: &[Source], performance: &[super::performance::Performance], until: i64,
+        done: bool, stop: &AtomicBool, publish: &mut impl FnMut(Arc<RenderedAudio>) -> Result<(), String>) -> Result<(), String> {
+        let origin = self.origin;
+        let mut emit=|at:usize,mut samples:Vec<f32>|->Result<(),String> {
+            let position=origin+at as i64;
+            if position<0 {let skip=(position.unsigned_abs() as usize).saturating_mul(2).min(samples.len());samples.drain(..skip);}
+            if !samples.is_empty() {
+                let audio=RenderedAudio::new(48000,position.max(0) as f64/48000.,ChannelLayout::Stereo,samples).map_err(|e|e.to_string())?;
+                publish(Arc::new(audio))?;
+            }Ok(())
+        };
+        while self.cursor<until {
+            if stop.load(Ordering::Acquire) {return Err("Instrument mix cancelled".into());}
+            let count=(until-self.cursor).min(4096) as usize;
+            let spatial=self.microphones.spatial();
+            let mut block=vec![vec![[0.;4];count];self.effects.len()];
+            for (lane,frames) in block.iter_mut().enumerate() {
+                if spatial {
+                    for &(source,member) in &self.layout[lane] {
+                        input[source].add(self.cursor,frames,&performance[source],Some(member));
+                    }
+                }else{for (source,controls) in input.iter().zip(performance) {source.add(self.cursor,frames,controls,None);}}
+                self.effects[lane].process(frames);
+            }
+            self.microphones.feed(&block,count,false,stop,&mut emit)?;
+            self.cursor+=count as i64;
+        }
+        if done {self.microphones.feed(&vec![Vec::new();self.effects.len()],0,true,stop,&mut emit)?;}
+        Ok(())
+    }
+}
+
+pub(crate) struct DryInstrumentMix {
+    spec: Arc<Specification>,
+    input: Vec<Source>,
+}
+
+impl Track {
+    pub(crate) fn dry_export(&self, outputs: &BTreeMap<u64, super::runtime::Output>) -> Result<Option<DryInstrumentMix>, String> {
+        if !self.spec.effects.enabled() { return Ok(None); }
+        let input = self.spec.references.iter().map(|id| outputs.get(id)
+            .filter(|output| output.source.complete).map(|output| output.source.clone())
+            .ok_or_else(|| "Instrument audio is incomplete".to_owned())).collect::<Result<_, _>>()?;
+        Ok(Some(DryInstrumentMix { spec: Arc::clone(&self.spec), input }))
+    }
+}
+
+impl DryInstrumentMix {
+    pub(crate) fn render(self, publish: &mut impl FnMut(Arc<RenderedAudio>) -> Result<(), String>) -> Result<(), String> {
+        let Some(origin) = self.input.iter().map(|s| s.origin).min() else { return Ok(()) };
+        let end = self.input.iter().map(|s| s.origin + s.frames as i64).max().unwrap_or(origin);
+        let mut state = State::new(&self.spec, &self.input, &Configuration::default(), origin)?;
+        state.render(&self.input, &self.spec.performance, end, true, &AtomicBool::new(false), publish)
     }
 }

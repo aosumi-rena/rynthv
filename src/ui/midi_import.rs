@@ -42,7 +42,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         .to_string_lossy(),
                 )
                 .size(11.0)
-                .color(MUTED),
+                .color(MUTED()),
             )
             .on_hover_text(import.path.display().to_string());
             match &mut import.phase {
@@ -57,7 +57,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 }
                 MidiImportPhase::Ready { file, selected } => {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(crate::i18n::t("要导入的音轨")).color(MUTED));
+                        ui.label(RichText::new(crate::i18n::t("要导入的音轨")).color(MUTED()));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui.small_button(crate::i18n::t("取消全选")).clicked() {
                                 selected.fill(false);
@@ -99,12 +99,12 @@ pub fn show(app: &mut App, ctx: &Context) {
                             MidiImportMode::Tracks => crate::i18n::t("从工程起点追加音轨，保留当前曲速和拍号。"),
                         })
                         .size(11.0)
-                        .color(MUTED),
+                        .color(MUTED()),
                     );
                     ui.label(
                         RichText::new(crate::i18n::t("重叠音符会拆分为独立声部。"))
                             .size(11.0)
-                            .color(MUTED),
+                            .color(MUTED()),
                     );
                     if !file.warnings.is_empty() {
                         CollapsingHeader::new(crate::lformat!("导入提示（{}）", file.warnings.len())).show(
@@ -116,7 +116,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                                     .show(ui, |ui| {
                                         for warning in &file.warnings {
                                             ui.label(
-                                                RichText::new(crate::i18n::message(warning)).size(11.0).color(MUTED),
+                                                RichText::new(crate::i18n::message(warning)).size(11.0).color(MUTED()),
                                             );
                                         }
                                     });
@@ -137,7 +137,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 cancel = ui.add_sized(size, Button::new(crate::i18n::t("取消"))).clicked();
                 ui.add_space(2.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("导入")).color(CANVAS));
+                let confirm = Button::new(RichText::new(crate::i18n::t("导入")).color(CANVAS()));
                 submit = super::prompt::action_button(ui, confirm, size, can_import, accent).clicked();
             });
         });

@@ -59,6 +59,13 @@ impl Editor {
         self.add_group_at(self.track, self.transport.position);
     }
 
+    pub fn exportable_group_ref(&self) -> Option<&GroupRef> {
+        let track = self.current_track();
+        if track.is_instrumental() || track.is_instrument() { return None }
+        self.active_ref().filter(|r| self.project.group(&r.group_id)
+            .is_some_and(|group| group.notes.iter().any(|n| r.note_range(n).is_some())))
+    }
+
     pub fn group_at(&self, global: i64) -> Option<EntityId> {
         self.active_ref()
             .filter(|r| r.contains(global))

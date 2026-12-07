@@ -125,7 +125,7 @@ impl NativeRenderer {
         let decoder = SourceDecoder::new(&bank)?;
         let selector = super::selection::Selector::new(&bank)?;
         let phonetics =
-            super::phonetics::Phonetics::open(&resources.clf_directory, bank.profile.encoder_only)?;
+            super::phonetics::Phonetics::open(&resources.clf_directory, &bank.profile.language)?;
         let pitch_transform = super::pitch_transform::PitchTransform::open(&bank)?;
         let residual = super::residual::PsdResidual::open(&bank)?;
         let directions = super::directional::Directions::open(&bank)?;

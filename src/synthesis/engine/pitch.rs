@@ -98,7 +98,7 @@ pub(super) fn apply_dds_curves(phrase: &PreparedPhrase, pitch: &mut PitchResult)
     let Some(controls) = &phrase.pitch_controls else {
         return Ok(());
     };
-    let controls = controls.sample(phrase.start_seconds, pitch.frame_seconds, pitch.pitch.len())?;
+    let controls = controls.sample_with_prediction(phrase.start_seconds, pitch.frame_seconds, pitch.pitch.len(), Some(&pitch.pitch))?;
     apply_dds_values(&mut pitch.pitch, &controls)
 }
 

@@ -15,6 +15,13 @@ impl Runtime {
         }
     }
 
+    pub fn recording_clock(&self) -> Option<f64> {
+        let snapshot = self.playback.snapshot();
+        (snapshot.ready && snapshot.playing && !snapshot.buffering)
+            .then_some(snapshot.position_seconds)
+            .flatten()
+    }
+
     pub fn playback_clock(&self, playing: bool) -> Option<f64> {
         if !playing || !self.desired_playing {
             return None;

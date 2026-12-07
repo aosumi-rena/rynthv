@@ -87,7 +87,7 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
             let selected = active && !drawing_pitch && app.editor.selected.contains(&note.id);
             let invalid=issues.contains_key(&note.id)||super::phonemes::error(app,&g.reference,note).is_some();
             let color = if note.muted() || invalid {
-                MUTED.gamma_multiply(0.4)
+                MUTED().gamma_multiply(0.4)
             } else if selected {
                 colors.accent
             } else if active {
@@ -125,7 +125,7 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
             }
             if app.editor.current_track().is_instrument(){
                 crate::ui::instruments::articulation::note_symbols(app,g.reference.id,ui,note,r,painter.clip_rect(),
-                    if active { foreground(color) } else { MUTED });
+                    if active { foreground(color) } else { MUTED() });
                 continue;
             }
             painter
@@ -136,11 +136,11 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                     &note.lyrics,
                     FontId::proportional(12.0),
                     if drawing_pitch || (note.muted() && active) {
-                        TEXT
+                        TEXT()
                     } else if active {
                         foreground(color)
                     } else {
-                        MUTED
+                        MUTED()
                     },
                 );
         }

@@ -9,7 +9,7 @@ fn context_encoding(bank:&StdBank,context:[usize;3],cache:&mut HashMap<[usize;3]
  let value=Arc::new(bank.qsa.encode(context)?);if cache.len()<16384{cache.insert(context,Arc::clone(&value));}Ok(value)
 }
 fn encoding(bank:&StdBank,a:Address,cache:&mut HashMap<[usize;3],Arc<Encoding>>)->Result<Arc<Encoding>>{
- if bank.syllable(a).encodings.is_some(){return Err(StdError::Unsupported("R1 stored-context encoding arrays require a separate decoder".into()));}
+ if !a.linked && bank.syllable(a).encodings.is_some(){return Err(StdError::Unsupported("R1 stored-context encoding arrays require a separate decoder".into()));}
  context_encoding(bank,bank.context(a),cache)
 }
 fn category_id(category:&str)->u16{match category{"vowel"=>1,"diphthong"=>2,"coda"=>3,"stop"=>4,"fricative"=>5,"affricate"=>6,"aspirate"=>7,"nasal"=>8,"liquid"=>9,"semivowel"=>10,"silence"=>11,_=>0}}
@@ -24,18 +24,20 @@ fn cost(bank:&StdBank,address:Address,target:[usize;3],encoded:&Encoding,cache:&
 }
 fn pool(bank:&StdBank,phone:usize)->&[Address]{&bank.pools[phone]}
 fn candidates(bank:&StdBank,score:&Score,i:usize)->Result<Vec<Address>>{let c=score.context(i,bank.silence);
- let forward=|phone|pool(bank,phone).iter().copied().filter(|a|bank.neighbor(*a,true).is_some()).collect::<Vec<_>>();
- let backward=|phone|pool(bank,phone).iter().copied().filter_map(|a|bank.neighbor(a,false)).collect::<Vec<_>>();
- let mut out=forward(c[1]);if out.is_empty(){out=forward(bank.silence);}let ids=out.iter().copied().collect::<HashSet<_>>();
- if i+1<score.phones.len(){let mut back=backward(c[2]);if back.is_empty(){back=backward(bank.silence);}out.extend(back.into_iter().filter(|a|!ids.contains(a)));}
- let filtered=out.iter().copied().filter(|a|{let x=bank.context(*a);folded(bank.category(x[1]))==folded(bank.category(c[1]))&&folded(bank.category(x[2]))==folded(bank.category(c[2]))}).collect::<Vec<_>>();
+ let forward=|phone|pool(bank,phone).iter().copied().filter(|a|bank.has_forward(*a)).collect::<Vec<_>>();
+ let backward=|phone|pool(bank,phone).iter().copied().filter_map(|a|bank.backward_candidate(a)).collect::<Vec<_>>();
+ let mut out=forward(c[1]);if out.is_empty(){out=forward(bank.silence);}let identity=|a:&Address|(a.entry,a.syllable,a.phone);let ids=out.iter().map(identity).collect::<HashSet<_>>();
+ if i+1<score.phones.len(){let mut back=backward(c[2]);if back.is_empty(){back=backward(bank.silence);}out.extend(back.into_iter().filter(|a|!ids.contains(&identity(a))));}
+ let filtered=out.iter().copied().filter(|a|{let x=bank.context(*a);(!a.linked||a.phone==usize::MAX||x==c)&&folded(bank.category(x[1]))==folded(bank.category(c[1]))&&folded(bank.category(x[2]))==folded(bank.category(c[2]))}).collect::<Vec<_>>();
  if !filtered.is_empty(){out=filtered;}ensure(!out.is_empty()&&out.len()<=32768,"No bounded R1 candidate group")?;Ok(out)
 }
 fn transition(bank:&StdBank,previous:&Pair,current:&Pair,target:usize,cache:&mut HashMap<[usize;3],Arc<Encoding>>)->Result<f32>{
  let left=bank.phone(previous.second);let right=bank.phone(current.first);if left!=target&&right!=target{return Ok(10.);}
  let lc=folded(bank.category(left));let rc=folded(bank.category(right));let tc=folded(bank.category(target));
  let a=if lc!=tc{[1.;3]}else{previous.b};let b=if rc!=tc{[1.;3]}else{current.a};
- let align=if current.first==previous.second{[0.;3]}else if lc!=rc{[1.;3]}else{
+ let align=if current.first==previous.second{[0.;3]}else if lc!=rc{[1.;3]}else if previous.second.linked || current.first.linked {
+  bank.qsa.compare(encoding(bank,previous.second,cache)?.as_ref(),encoding(bank,current.first,cache)?.as_ref())?
+ }else{
   let x=bank.syllable(previous.second);let y=bank.syllable(current.first);
   if let(Some(kg),Some(x),Some(y))=(&bank.kg,&x.features,&y.features){kg.compare(&x[previous.second.phone],&y[current.first.phone])?}
   else{bank.qsa.compare(encoding(bank,previous.second,cache)?.as_ref(),encoding(bank,current.first,cache)?.as_ref())?}};
@@ -48,9 +50,10 @@ fn sort(nodes:&mut[Pair]){fn order(v:&mut[Pair],mut l:usize,mut u:usize){while l
 pub(super) fn select(bank:&StdBank,score:&Score,cancel:&AtomicBool)->Result<Vec<Pair>>{
  let mut cache=bank.encoding_cache.lock().map_err(|_|StdError::Native("R1 encoding cache is poisoned".into()))?;let mut layers=Vec::new();let mut total=0;
  for i in 0..score.phones.len(){super::cancel(cancel)?;let target=score.context(i,bank.silence);let forward=if i+1==score.phones.len(){[target[1],bank.silence,bank.silence]}else{score.context(i+1,bank.silence)};
-  let x=context_encoding(bank,target,&mut cache)?;let y=context_encoding(bank,forward,&mut cache)?;let mut layer=Vec::new();for first in candidates(bank,score,i)?{let second=bank.neighbor(first,true).ok_or_else(||StdError::Unsupported("R1 selected candidate lacks a physical successor".into()))?;
+  let x=context_encoding(bank,target,&mut cache)?;let y=context_encoding(bank,forward,&mut cache)?;let mut layer=Vec::new();for first in candidates(bank,score,i)?{
+   ensure(first.phone!=usize::MAX,"R1 linked candidate has no physical phone")?;let second=bank.neighbor(first,true).ok_or_else(||StdError::Unsupported("R1 selected candidate lacks a physical successor".into()))?;
    let a=cost(bank,first,target,&x,&mut cache)?;let b=cost(bank,second,forward,&y,&mut cache)?;let rank=mean(&[a[1],b[1]],2.);
-   let syllable_duration=|a:Address|{let s=bank.syllable(a);s.end[s.end.len()-1]-s.start[0]};
+   let syllable_duration=|a:Address|{let s=bank.syllable(bank.physical(a));s.end[s.end.len()-1]-s.start[0]};
    let ratio=|a:f32,b:f32|->Result<f32>{ensure(a>0.&&b>0.,"Nonpositive R1 duration operand")?;Ok((a.max(b)/a.min(b)).ln())};
    let mut local=if i==0{a[1]}else{0.};if bank.category(target[1])!="silence"{local+=0.1*mean(&[ratio(syllable_duration(first),score.duration(i))?,ratio(syllable_duration(second),score.duration((i+1).min(score.phones.len()-1)))?],2.);}
    ensure(rank.is_finite()&&local.is_finite(),"Nonfinite R1 ranking cost")?;layer.push(Pair{first,second,a,b,rank,local});}
@@ -61,5 +64,13 @@ pub(super) fn select(bank:&StdBank,score:&Score,cancel:&AtomicBool)->Result<Vec<
    scores[i][j]=if bank.category(score.phone(i))=="silence"{layers[i][j].local*layers[i][j].local}else{best};back[i][j]=predecessor;}}
  let last=scores.last().unwrap();let(mut selected,_)=last.iter().enumerate().min_by(|a,b|a.1.total_cmp(b.1)).ok_or_else(||StdError::Invalid("Empty R1 selected path".into()))?;
  let mut indices=vec![0;layers.len()];for i in(0..layers.len()).rev(){indices[i]=selected;if i>0{selected=back[i][selected];}}
- Ok(layers.into_iter().zip(indices).map(|(layer,index)|layer[index].clone()).collect())
+ layers.into_iter().zip(indices).map(|(layer,index)| {
+     let mut pair=layer[index].clone();
+     if pair.first.linked {
+         pair.first=bank.physical(pair.first);
+         pair.second=bank.neighbor(pair.first,true).ok_or_else(||
+             StdError::Unsupported("R1 linked pair lacks a physical successor".into()))?;
+     }
+     Ok(pair)
+ }).collect()
 }

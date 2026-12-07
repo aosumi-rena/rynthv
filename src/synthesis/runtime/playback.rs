@@ -1,3 +1,4 @@
+pub(super) mod midi;
 mod worker;
 
 use crate::synthesis::audio::{LoopControl, PianoControl, PlaybackControl, PlaybackSource};
@@ -40,6 +41,8 @@ pub(super) struct Playback {
     latest: Arc<AtomicU64>,
     piano: PianoControl,
     looping: LoopControl,
+    midi: Option<midi::Connection>,
+    repaint: eframe::egui::Context,
 }
 
 impl Playback {
@@ -53,6 +56,7 @@ impl Playback {
         let output_piano = piano.clone();
         let looping = LoopControl::default();
         let output_looping = looping.clone();
+        let worker_context = repaint.clone();
         if let Err(error) = thread::Builder::new()
             .name("audio-control".into())
             .spawn(move || {
@@ -62,7 +66,7 @@ impl Playback {
                     pending,
                     output_piano,
                     output_looping,
-                    repaint,
+                    worker_context,
                 )
             })
         {
@@ -75,7 +79,57 @@ impl Playback {
             latest,
             piano,
             looping,
+            midi: None,
+            repaint,
         }
+    }
+
+    pub fn set_midi_input(&mut self, name: &str) -> Result<(), String> {
+        if self.midi.as_ref().map_or("", |port| port.name.as_str()) == name {
+            return Ok(());
+        }
+        let port = if name.is_empty() {
+            None
+        } else {
+            Some(midi::Connection::open(
+                name,
+                self.piano.clone(),
+                self.state.clone(),
+                self.latest.clone(),
+                self.tx.clone(),
+                self.repaint.clone(),
+            )?)
+        };
+        self.midi = port;
+        self.piano.set_note(None);
+        Ok(())
+    }
+
+    pub fn start_midi_recording(&self) -> Result<(), String> {
+        self.midi
+            .as_ref()
+            .ok_or("Select a connected MIDI input in Audio & MIDI settings.")?
+            .arm()
+    }
+
+    pub fn stop_midi_recording(&self) {
+        if let Some(port) = &self.midi {
+            port.stop();
+        }
+    }
+
+    pub fn take_midi_events(&self) -> Vec<crate::midi::recording::Event> {
+        self.midi
+            .as_ref()
+            .map(midi::Connection::drain)
+            .unwrap_or_default()
+    }
+
+    pub fn midi_notes(&self) -> [u64; 2] {
+        self.midi
+            .as_ref()
+            .map(midi::Connection::held_notes)
+            .unwrap_or_default()
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -110,15 +164,14 @@ impl Playback {
     }
 
     pub fn audition_key(&self, note: Option<u8>) {
-
-        self.piano.set_note(note);
+        self.piano
+            .set_note(note.or_else(|| self.midi.as_ref()?.held_note()));
         if note.is_some() && self.tx.send(Command::Audition).is_err() {
             self.thread_stopped();
         }
     }
 
     pub fn control(&self, playing: bool, seek: Option<f64>) {
-
         if let Ok(mut state) = self.state.lock()
             && state.ready
             && state.serial == self.latest.load(Ordering::Acquire)
@@ -185,6 +238,7 @@ impl Playback {
 
 impl Drop for Playback {
     fn drop(&mut self) {
+        self.midi.take();
         self.piano.set_note(None);
         self.latest.fetch_add(1, Ordering::AcqRel);
         if let Ok(state) = self.state.lock()

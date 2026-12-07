@@ -5,6 +5,8 @@ pub(crate) use api::RenderProgress;
 pub(crate) mod automatic_f0;
 mod archive;
 mod bank;
+pub(crate) use archive::name_key;
+pub(crate) use bank::PITCH_MODELS;
 mod codec;
 mod decoder;
 mod directional;

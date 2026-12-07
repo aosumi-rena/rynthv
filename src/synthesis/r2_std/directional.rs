@@ -12,10 +12,10 @@ pub(super) struct Directions {
 }
 impl Directions {
     pub fn open(bank: &StdBank) -> Result<Option<Self>> {
-        if bank.profile.encoder_only {
+        let names = bank.configuration.strings("unitsynth")?;
+        if names.iter().all(Vec::is_empty) {
             return Ok(None);
         }
-        let names = bank.configuration.strings("unitsynth")?;
         let mut groups = [HashMap::new(), HashMap::new()];
         for row in bank.configuration.string_rows("unitsynth_embd") {
             if row.len() < 3 || row[0].is_empty() {

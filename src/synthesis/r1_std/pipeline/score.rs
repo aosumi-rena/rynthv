@@ -75,7 +75,7 @@ impl Score {
                     text: "!sil".into(), owner: None, silence: true });
             }
             inputs.push(Input { duration: n.end_seconds - n.start_seconds, pitch: n.midi as i32,
-                text: if n.lyric.is_empty() { ".a".into() } else { n.lyric.clone() },
+                text: if n.lyric.is_empty() { bank.language.default_lyric().into() } else { n.lyric.clone() },
                 owner: Some(i), silence: n.lyric == "!sil" });
             previous = n.end_seconds;
         }

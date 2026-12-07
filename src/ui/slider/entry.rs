@@ -86,7 +86,7 @@ pub(super) fn show(
                 Align2::RIGHT_CENTER,
                 format!("{}{suffix}", format(value)),
                 FontId::proportional(12.),
-                MUTED,
+                MUTED(),
             );
         }
     }

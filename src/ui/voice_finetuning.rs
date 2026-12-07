@@ -35,7 +35,7 @@ pub fn show(ctx: &Context, state: &mut VoiceFinetuningState, catalog: &VoiceCata
         .with_min_inner_size(vec2(790.0, 550.0)), |ui, _| {
         if ui.input(|i| i.viewport().close_requested()) { state.open = false; return; }
         let full = ui.max_rect();
-        ui.painter().rect_filled(full, 0, BACKGROUND);
+        ui.painter().rect_filled(full, 0, BACKGROUND());
         let body = full.shrink(12.0);
         let head = Rect::from_min_size(body.min, vec2(body.width(), 39.0));
         let mut header = super::child(ui, head, "voice-lab-draft-bar");
@@ -65,7 +65,7 @@ pub fn show(ctx: &Context, state: &mut VoiceFinetuningState, catalog: &VoiceCata
         let top = head.bottom() + 8.0;
         let left = Rect::from_min_max(pos2(body.left(), top), pos2(split, body.bottom()));
         let right = Rect::from_min_max(pos2(split + 12.0, top), body.max);
-        ui.painter().rect(left, 4, PANEL, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+        ui.painter().rect(left, 4, PANEL(), Stroke::new(1.0, BORDER()), StrokeKind::Inside);
         let draft = &mut state.drafts[state.selected];
         let mut sidebar = super::child(ui, left.shrink(12.0), "voice-lab-draft-details");
         let details = &mut sidebar;

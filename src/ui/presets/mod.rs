@@ -55,7 +55,7 @@ pub fn show(app:&mut App,ui:&mut Ui,kind:Kind)->bool {
         let text=format!("{}{}",if name.is_empty(){crate::i18n::t("Default")}else{name},if modified{"*"}else{""});
         let mut action=None;
         ui.scope(|ui|{
-            ui.spacing_mut().interact_size.y=28.;ui.visuals_mut().widgets.inactive.bg_fill=BORDER;
+            ui.spacing_mut().interact_size.y=28.;ui.visuals_mut().widgets.inactive.bg_fill=BORDER();
             ui.visuals_mut().widgets.inactive.corner_radius=CornerRadius::same(4);
             ComboBox::from_id_salt(("control-preset",kind)).width(ui.available_width()).selected_text(text)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(ui,|ui|{

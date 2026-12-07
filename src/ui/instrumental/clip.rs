@@ -29,7 +29,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
                 crate::i18n::t("双击导入伴奏音频…")
             },
             FontId::proportional(12.0),
-            MUTED,
+            MUTED(),
         );
         if response.double_clicked() {
             app.import_audio(Some(track.id), ui.ctx());
@@ -152,6 +152,10 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         if ui.button(crate::i18n::t("替换音频…")).clicked() {
             ui.close();
             app.import_audio(Some(track.id), ui.ctx());
+        }
+        if ui.button(crate::i18n::t("Extract Notes from Audio")).clicked() {
+            app.open_extraction(track.id,clip);
+            ui.close();
         }
         if ui.button(crate::i18n::t("重新加载音频")).clicked() {
             app.reload_audio(track.id, ui.ctx());

@@ -40,6 +40,40 @@ impl Editor {
         Ok(())
     }
 
+    pub fn set_manual_voice_default(
+        &mut self,
+        reference_id: crate::model::EntityId,
+        control: crate::model::ManualPitchControl,
+        value: Option<f64>,
+    ) -> Result<(), String> {
+        if self.is_editing() { return Err("请先完成当前编辑".into()); }
+        let track = self.current_track();
+        let reference = self.active_ref().unwrap_or(&track.main_ref);
+        if reference.id != reference_id || track.is_instrumental() || track.is_instrument() {
+            return Err("选中的音符组已经改变".into());
+        }
+        if !control.supports_voice_default() || value.is_some_and(|v| !v.is_finite() || !(control.min..=control.max).contains(&v)) {
+            return Err("Invalid pitch control value".into());
+        }
+        let existing = reference.extra.get("voice");
+        if existing.is_some_and(|v| !v.is_object()) {
+            return Err("voice 字段必须是对象".into());
+        }
+        let local = existing.and_then(|v| v.get(control.key));
+        if value.is_none() && local.is_none() || value.is_some() && local.and_then(|v| v.as_f64()) == value {
+            return Ok(());
+        }
+        self.begin(control.label);
+        let track = self.project.tracks.iter_mut().find(|track| track.id == self.track).expect("selected track");
+        let reference = std::iter::once(&mut track.main_ref).chain(&mut track.groups)
+            .find(|r| r.id == reference_id).expect("validated reference");
+        let voice = reference.extra.entry("voice".into()).or_insert_with(|| serde_json::json!({}))
+            .as_object_mut().expect("validated voice");
+        if let Some(value) = value { voice.insert(control.key.into(), value.into()); } else { voice.remove(control.key); }
+        self.finish();
+        Ok(())
+    }
+
     pub fn set_track_voice(
         &mut self,
         singer: Option<(&str, &str, VoiceRevision, VoiceFamily)>,

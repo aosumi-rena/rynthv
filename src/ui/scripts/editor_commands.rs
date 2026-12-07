@@ -30,9 +30,6 @@ pub(super) fn request(app:&mut App,args:&[Value])->Result<Value,String> {
                 if !crate::ui::instruments::current(app).is_some_and(|e|e.articulations.iter().any(|v|v==name)) {
                     return Err(format!("This instrument does not support {name}"));
                 }
-                if crate::synthesis::instruments::articulation::needs_technique_auxiliary(name) {
-                    return Err(format!("A compatible instrument auxiliary is required for {name}"));
-                }
                 Some(name.to_owned())
             }else{None};
             let enabled=values.get(usize::from(method=="articulation")).and_then(Value::as_bool).unwrap_or(false);

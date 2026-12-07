@@ -15,7 +15,7 @@ use eframe::egui::*;
 pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
     let instrument=app.editor.current_track().is_instrument();
     let rect = ui.max_rect();
-    ui.painter().rect_filled(rect, 4, PANEL);
+    ui.painter().rect_filled(rect, 4, PANEL());
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), 42.0));
     let mut header_ui = child(
         ui,
@@ -28,14 +28,14 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
         (if instrument{super::instruments::icon(column)}else{column.icon()}).paint(
             ui,
             Rect::from_center_size(icon.center(), Vec2::splat(20.0)),
-            MUTED,
+            MUTED(),
         );
         super::section_title(ui, if instrument{super::instruments::label(column)}else{column.label()}, DragPayload::Column(column));
     });
     ui.interact(header,Id::new(("panel-header-drag",column)),Sense::drag())
         .dnd_set_drag_payload(DragPayload::Column(column));
     ui.painter()
-        .hline(header.x_range(), header.bottom(), Stroke::new(1.0, EDGE));
+        .hline(header.x_range(), header.bottom(), Stroke::new(1.0, EDGE()));
     let mut content = child(
         ui,
         Rect::from_min_max(pos2(rect.left(), header.bottom()), rect.max),
@@ -79,5 +79,5 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
             }
         });
     ui.painter()
-        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
 }

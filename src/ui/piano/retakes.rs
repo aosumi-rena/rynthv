@@ -18,7 +18,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGrou
         return;
     }
     let colors = TrackColors::new(app.editor.current_track());
-    let idle_color = colors.accent.lerp_to_gamma(CANVAS, 0.30);
+    let idle_color = colors.accent.lerp_to_gamma(CANVAS(), 0.30);
     for group in groups {
         for note in &group.notes {
             let Ok(takes) = TakeSet::from_extra(&note.extra) else {

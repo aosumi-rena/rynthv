@@ -9,7 +9,7 @@ use crate::{
 };
 
 #[derive(Clone, Debug)]
-pub(super) struct SavedPitch {
+struct SystemPitch {
     curve: Arc<Automation>,
     notes: Vec<PitchNote>,
 }
@@ -27,7 +27,7 @@ struct PitchNote {
     right_depth: f64,
 }
 
-impl SavedPitch {
+impl SystemPitch {
     pub(super) fn new(input: &OwnerInput) -> Result<Option<Self>> {
         let Some(curve) = input.system_pitch_delta.as_ref() else {
             return Ok(None);
@@ -183,6 +183,7 @@ fn read_control(
     attributes
         .get(name)
         .or_else(|| generated.and_then(|g| g.get(name)))
+        .filter(|v| !v.is_null())
         .map(|v| {
             v.as_f64()
                 .filter(|v| (*v as f32).is_finite())
@@ -223,4 +224,155 @@ fn transition(left: &PitchNote, right: &PitchNote, tick: i64) -> f64 {
         -right.left_depth
     };
     base + (-0.5 * u * u).exp() * left_depth + (-0.5 * v * v).exp() * right_depth
+}
+
+use crate::model::manual_pitch::{LegacyContour, LegacyTone, MANUAL_PITCH_CONTROLS};
+
+#[derive(Clone, Debug)]
+pub(super) struct SavedPitch(PitchSource);
+
+#[derive(Clone, Debug)]
+enum PitchSource {
+    System(SystemPitch),
+    Legacy {
+        curve: Option<Arc<Automation>>,
+        envelope: Option<Automation>,
+        contour: LegacyContour,
+    },
+}
+
+impl SavedPitch {
+    pub(super) fn new(input: &OwnerInput, manual_mode: bool) -> Result<Option<Self>> {
+        if !manual_mode {
+            return Ok(SystemPitch::new(input)?.map(|p| Self(PitchSource::System(p))));
+        }
+        let curve = input.system_pitch_delta.clone();
+        if let Some(c) = &curve {
+            c.validate().map_err(VoiceError::new)?;
+        }
+        if curve.is_none()
+            && !input
+                .notes
+                .iter()
+                .any(|n| n.extensions.get("instantMode").and_then(|v| v.as_bool()) == Some(false))
+        {
+            return Ok(None);
+        }
+        let issues = crate::synthesis::plan::note_issues::for_input(input);
+        let mut tones = Vec::new();
+        for n in &input.notes {
+            if n.lyrics == "br"
+                || n.attributes.get("muted").and_then(|v| v.as_bool()) == Some(true)
+                || issues.contains_key(&n.id)
+            {
+                continue;
+            }
+            let start = n.onset.0;
+            let end = start
+                .checked_add(n.duration)
+                .ok_or_else(|| VoiceError::new("Invalid saved pitch note range"))?;
+            let global = start
+                .checked_add(input.content_offset.0)
+                .ok_or_else(|| VoiceError::new("Invalid saved pitch note position"))?;
+            let k = input
+                .tempo
+                .points
+                .partition_point(|p| p.position.0 <= global);
+            let bpm = input
+                .tempo
+                .points
+                .get(k.saturating_sub(1))
+                .ok_or_else(|| VoiceError::new("Missing saved pitch tempo"))?
+                .bpm;
+            if !bpm.is_finite() || bpm <= 0. {
+                return Err(VoiceError::new("Invalid saved pitch tempo"));
+            }
+            let instant = n
+                .extensions
+                .get("instantMode")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let generated = instant
+                .then(|| {
+                    n.extensions
+                        .get("systemAttributes")
+                        .and_then(|v| v.as_object())
+                })
+                .flatten();
+            let mut controls = [0.; 11];
+            for (i, control) in MANUAL_PITCH_CONTROLS.iter().enumerate() {
+                let fallback = || {
+                    if !control.supports_voice_default() {
+                        return Ok(None);
+                    }
+                    let supplied = [
+                        &input.voice.instance_options,
+                        &input.voice.track_default_options,
+                    ]
+                    .into_iter()
+                    .find_map(|opts| opts.get("voice")?.get(control.key).filter(|v| !v.is_null()));
+                    supplied
+                        .map(|value| {
+                            value
+                                .as_f64()
+                                .filter(|v| (*v as f32).is_finite())
+                                .ok_or_else(|| {
+                                    VoiceError::new(format!("Invalid SV1 default {}", control.key))
+                                })
+                        })
+                        .transpose()
+                };
+                controls[i] = match read_control(&n.attributes, generated, control.key)? {
+                    Some(value) => value,
+                    None => fallback()?.unwrap_or(control.initial),
+                };
+            }
+            let detune = n
+                .extensions
+                .get("detune")
+                .and_then(|v| v.as_f64())
+                .unwrap_or_default();
+            tones.push(LegacyTone::new(
+                start,
+                end,
+                f64::from(n.pitch) + detune / 100.,
+                instant,
+                bpm * QUARTER as f64 / 60.,
+                &controls,
+            ));
+        }
+        Ok((!tones.is_empty()).then(|| {
+            Self(PitchSource::Legacy {
+                curve,
+                envelope: input.automation.get("vibratoEnv").cloned(),
+                contour: LegacyContour::new(tones),
+            })
+        }))
+    }
+
+    pub(super) fn sample(&self, tick: i64, prediction: Option<f64>) -> Option<f64> {
+        match &self.0 {
+            PitchSource::System(system) => system.sample(tick),
+            PitchSource::Legacy {
+                curve,
+                envelope,
+                contour,
+            } => {
+                let frame = contour.sample(tick)?;
+                let saved = curve.as_ref().filter(|curve| matches!((curve.points.first(),curve.points.last()),(Some(a),Some(b)) if a.0<=tick && tick<=b.0))
+                    .map(|c| frame.base+f64::from(c.sample(tick,0.))/100.);
+                if frame.automatic >= 1. {
+                    return saved;
+                }
+                let gain = envelope
+                    .as_ref()
+                    .map_or(1., |c| f64::from(c.sample(tick, 1.)));
+                Some(blend(
+                    frame.base + gain * frame.vibrato,
+                    saved.or(prediction).unwrap_or(frame.base),
+                    frame.automatic,
+                ))
+            }
+        }
+    }
 }

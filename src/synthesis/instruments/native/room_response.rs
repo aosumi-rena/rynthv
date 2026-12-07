@@ -1,7 +1,13 @@
-use super::{Result, archive::Archive, metadata::{self, Value}, u32at};
+use super::{Result, archive::Archive, metadata, u32at};
 use crate::synthesis::instruments::{microphones::Mix, rooms};
 use rustfft::{FftPlanner, num_complex::Complex};
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
+
+pub(super) struct MeasuredRoom<'a> {
+    pub pack: &'a rooms::Pack,
+    pub room: &'a rooms::Room,
+    pub correction: Option<&'a [u8; 16]>,
+}
 
 pub(super) struct Response {
     pub width: usize,
@@ -59,27 +65,14 @@ fn correct(channels: &mut [Vec<f32>], correction: &[f32]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn prepare(a: &Archive, selected: &[Mix], selected_room: Option<&str>,
-    pack_path: Option<&Path>) -> Result<Response> {
+pub(super) fn prepare(a: &Archive, selected: &[Mix], measured: Option<MeasuredRoom<'_>>) -> Result<Response> {
     let (root, _) = metadata::description(a)?;
     let catalog = metadata::microphone_order(&root)?;
-    let extra = metadata::extra(a)?;
-    let recorded_room = match extra.get("room") { Some(Value::String(s)) => Some(s.as_str()), _ => None };
-    let room = selected_room.filter(|s| !s.is_empty());
-    let cross = room.is_some() && room != recorded_room;
-    let pack = if cross {
-        Some(rooms::load(pack_path.ok_or("Instrument room pack not selected or installed")?)?)
-    } else { None };
-    let descriptor = pack.as_ref().map(|p| p.room(room.unwrap())
-        .ok_or_else(|| format!("Instrument room {} absent", room.unwrap()))).transpose()?;
-    if descriptor.is_some_and(|r| r.microphones.iter().any(|m| m.responses.iter().any(|r| r.channels == 0))) {
-        return Err("Spatial instrument room requires the Hall processor".into());
-    }
-    let width = descriptor.and_then(|r| r.microphones.iter().flat_map(|m| &m.responses)
+    let width = measured.as_ref().and_then(|r| r.room.microphones.iter().flat_map(|m| &m.responses)
         .map(|v| v.samples.saturating_sub(1000)).max())
         .filter(|n| *n > 0).map_or(24000, |n| n + 64);
     let mut correction = BTreeMap::new();
-    if cross && let Some(Value::Id(id)) = extra.get("mic_correction_filters") {
+    if let Some(id) = measured.as_ref().and_then(|r| r.correction) {
         let raw = a.read(id)?;
         if catalog.is_empty() || raw.len() % (4 * catalog.len()) != 0 {
             return Err("Instrument microphone correction dimensions".into());
@@ -98,18 +91,17 @@ pub(super) fn prepare(a: &Archive, selected: &[Mix], selected_room: Option<&str>
     let mut channels = vec![vec![0f32; width]; 8];
     for channel in selected {
         let close = crate::synthesis::instruments::microphones::split(&channel.name).0 == "Close";
-        let raw = if !cross || close {
+        let raw = if let Some(measured) = measured.as_ref().filter(|_| !close) {
+            let mic = measured.room.microphones.iter().find(|m| m.name == channel.name)
+                .ok_or_else(|| format!("Room microphone {} absent", channel.name))?;
+            if mic.responses.len() != 1 { return Err("Ambiguous room microphone response".into()); }
+            let mut raw = reorder(&measured.pack.response(&mic.responses[0])?, width)?;
+            if let Some(filter) = correction.get(&channel.name) { correct(&mut raw, filter)?; }
+            raw
+        } else {
             let (_, id) = catalog.iter().find(|(n,_)| n == &channel.name)
                 .ok_or_else(|| format!("Instrument microphone {} absent", channel.name))?;
             recording(a, id, width)?
-        } else {
-            let p = pack.as_ref().unwrap();
-            let mic = descriptor.unwrap().microphones.iter().find(|m| m.name == channel.name)
-                .ok_or_else(|| format!("Room microphone {} absent", channel.name))?;
-            if mic.responses.len() != 1 { return Err("Ambiguous room microphone response".into()); }
-            let mut raw = reorder(&p.response(&mic.responses[0])?, width)?;
-            if let Some(filter) = correction.get(&channel.name) { correct(&mut raw, filter)?; }
-            raw
         };
         let gains = [(1.-channel.pan.max(0.))*channel.gain, (1.+channel.pan.min(0.))*channel.gain];
         for c in 0..4 { for side in 0..2 { for (v, &sample) in channels[c*2+side].iter_mut().zip(&raw[c]) {

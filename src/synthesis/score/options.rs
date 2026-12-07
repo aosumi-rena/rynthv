@@ -112,8 +112,8 @@ pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()>
             "phoneset" => value.is_string(),
 
             "expValueX" | "expValueY" | "dF0VbrMod" | "rTone" | "rIntonation" => true,
-            "tF0Offset" | "tF0Left" | "tF0Right" | "dF0Left" | "dF0Right" =>
-                value.as_f64().is_some_and(|v| (v as f32).is_finite()),
+            name if crate::model::manual_pitch_default(name).is_some() =>
+                value.is_null() || value.as_f64().is_some_and(|v| (v as f32).is_finite()),
             "cTimeDispersion" | "cPhraseTailDispersion" | "cPitchDispersion" if family == VoiceFamily::Sv2 => true,
             "phonemes" if family==VoiceFamily::Sv2=>value.as_array().is_some_and(|rows|rows.iter().all(|r|r.as_object().is_some_and(|v|v.iter().all(|(k,v)|matches!(k.as_str(),"leftOffset"|"activity"|"position"|"strength") || (k=="alt" && v.as_i64()==Some(0)))))),
             _ => false,
@@ -210,6 +210,8 @@ fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> R
                 .is_some_and(|v|v.is_finite()&&v.abs()<=800.0),
             "paramTension"|"paramBreathiness"|"paramGender" if family==VoiceFamily::Sv2 || dds => value.as_f64()
                 .is_some_and(|v|v.is_finite()&&(-2.0..=2.0).contains(&v)),
+            name if crate::model::manual_pitch_default(name).is_some() =>
+                value.is_null() || value.as_f64().is_some_and(|v| (v as f32).is_finite()),
             "transposeCents" | "transposeSemitones" => value.as_f64()
                 .is_some_and(|v|v.is_finite() && v.abs()<=1_000_000.0),
             "consonantStrength"|"consonantDuration" if family==VoiceFamily::Sv2 => value.as_f64()

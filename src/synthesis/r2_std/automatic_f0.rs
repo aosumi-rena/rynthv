@@ -69,10 +69,11 @@ impl AutomaticF0 {
             let preliminary=self.filter(&heads);let base=baseline::build(&records,f64::from(self.hop),preliminary.len())?;
             let first_note=phrase.seconds_at(phrase.anchor_tick+phrase.notes[first].local_tick)?;
             let last=&phrase.notes[end-1];let stop=phrase.seconds_at(phrase.anchor_tick+last.local_tick+last.duration_ticks)?+0.1;
-            let mut accepted=first_note-0.1;let mut previous=0.0f32;
+            let mut accepted=first_note-0.1;let mut previous=0.0f64;
             for (i,(&pitch,&baseline))in preliminary.iter().zip(&base).enumerate(){
                 let seconds=i as f64*f64::from(self.hop)+first_note-0.5;let delta=pitch-baseline;
-                if seconds>accepted&&(delta-previous).abs()>0.01 {points.push((seconds,delta));accepted=seconds;previous=delta;}
+                let value=f64::from(delta);
+                if seconds>accepted&&(value-previous).abs()>0.01 {points.push((seconds,delta));accepted=seconds;previous=value;}
                 if seconds>stop{break;}
             }
             first=end;

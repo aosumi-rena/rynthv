@@ -46,7 +46,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
     ui.spacing_mut().item_spacing.x = 0.0;
     ui.horizontal(|ui| {
         let (r, response) = ui.allocate_exact_size(vec2(48.0, 30.0), Sense::drag());
-        Icon::Curve.paint(ui, r.shrink2(vec2(17.0, 8.0)), MUTED);
+        Icon::Curve.paint(ui, r.shrink2(vec2(17.0, 8.0)), MUTED());
         response.dnd_set_drag_payload(DragPayload::Lane(lane.id));
         selector(app, ui, &mut lane.foreground, &modes,&extra);
         if ui
@@ -107,7 +107,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
             }
         }
         ui.add_space(10.0);
-        ui.label(RichText::new(crate::i18n::t("缩放")).color(MUTED));
+        ui.label(RichText::new(crate::i18n::t("缩放")).color(MUTED()));
         ui.add(
             DragValue::new(&mut lane.zoom)
                 .range(50.0..=200.0)
@@ -120,7 +120,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
 
 fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],extra:&[Parameter]) {
     let reason=super::parameter_unavailable(app,parameter);
-    let response=ui.menu_button(RichText::new(crate::ui::parameter_label(parameter)).color(if reason.is_some(){MUTED}else{TEXT}), |ui| {
+    let response=ui.menu_button(RichText::new(crate::ui::parameter_label(parameter)).color(if reason.is_some(){MUTED()}else{TEXT()}), |ui| {
         let font = TextStyle::Button.resolve(ui.style());
 
         let text_width = Parameter::ALL
@@ -131,7 +131,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
             .chain([crate::i18n::t("基本参数"), crate::i18n::t("唱法")].map(str::to_owned))
             .map(|label| {
                 ui.painter()
-                    .layout_no_wrap(label.into(), font.clone(), TEXT)
+                    .layout_no_wrap(label.into(), font.clone(), TEXT())
                     .size()
                     .x
             })
@@ -141,7 +141,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(width);
-                ui.label(RichText::new(crate::i18n::t("基本参数")).color(MUTED));
+                ui.label(RichText::new(crate::i18n::t("基本参数")).color(MUTED()));
                 for p in Parameter::ALL {
                     let label = crate::ui::parameter_label(&p).into_owned();
                     let reason=super::parameter_unavailable(app,&p);
@@ -150,7 +150,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
             });
             ui.vertical(|ui| {
                 ui.set_width(width);
-                ui.label(RichText::new(crate::i18n::t("唱法")).color(MUTED));
+                ui.label(RichText::new(crate::i18n::t("唱法")).color(MUTED()));
                 for name in modes {
                     parameter_option(
                         ui,
@@ -162,7 +162,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
                     );
                 }
                 if !extra.is_empty() {
-                    ui.separator();ui.label(RichText::new(crate::i18n::t("实验功能")).color(MUTED));
+                    ui.separator();ui.label(RichText::new(crate::i18n::t("实验功能")).color(MUTED()));
                     for value in extra {parameter_option(ui,parameter,value.clone(),&crate::ui::parameter_label(value),width,super::parameter_unavailable(app,value));}
                 }
             });
@@ -203,16 +203,16 @@ fn tool_button(
             r.shrink(1.0),
             2,
             if selected {
-                BUTTON_ACTIVE
+                BUTTON_ACTIVE()
             } else {
-                BUTTON_HOVER
+                BUTTON_HOVER()
             },
         );
     }
     paint(
         ui,
         r.shrink2(vec2(10.0, 8.0)),
-        if selected { TEXT } else { MUTED },
+        if selected { TEXT() } else { MUTED() },
     );
     response.on_hover_text(tip)
 }

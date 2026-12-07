@@ -12,7 +12,7 @@ pub(super) fn show(
     ui: &mut Ui,
     entry: &Entry,
     config: &mut Configuration,
-    pack: Option<&Pack>,
+    rooms: Result<Option<&Pack>, &str>,
     rect: Rect,
     color: Color32,
     scale: f32,
@@ -20,7 +20,8 @@ pub(super) fn show(
     let font_scale = scale / 0.75;
     let mut content = crate::ui::child(ui, rect, "microphone-plan");
     let ui = &mut content;
-    ui.scope(|ui| {
+    let pack = rooms.ok().flatten();
+    ui.horizontal(|ui| {
         let inactive = &mut ui.visuals_mut().widgets.inactive;
         inactive.bg_fill = Color32::TRANSPARENT;
         inactive.weak_bg_fill = Color32::TRANSPARENT;
@@ -32,6 +33,15 @@ pub(super) fn show(
                 config.room.name
             )))
             .show_ui(ui, |ui| {
+                if let Some(room) = entry.room.as_deref().filter(|room| !room.is_empty())
+                    && pack.is_none_or(|p| p.room(room).is_none())
+                {
+                    ui.selectable_value(
+                        &mut config.room.name,
+                        room.to_owned(),
+                        super::super::native_label(&format!("Mic_{room}")),
+                    );
+                }
                 if let Some(pack) = pack {
                     for room in &pack.rooms {
                         ui.selectable_value(
@@ -40,14 +50,15 @@ pub(super) fn show(
                             super::super::native_label(&format!("Mic_{}", room.name)),
                         );
                     }
-                } else if let Some(room) = &entry.room {
-                    ui.selectable_value(
-                        &mut config.room.name,
-                        room.clone(),
-                        super::super::native_label(&format!("Mic_{room}")),
-                    );
+                }
+                if let Err(error) = rooms {
+                    ui.separator();
+                    ui.colored_label(ui.visuals().error_fg_color, error);
                 }
             });
+        if let Err(error) = rooms {
+            ui.colored_label(ui.visuals().error_fg_color, "!").on_hover_text(error);
+        }
     });
     let fit = scale / 0.75;
     let to_screen = |p: Vec2| rect.min + p * fit;
@@ -90,7 +101,7 @@ pub(super) fn show(
         let tint = if active.iter().any(|v| v.name == *name) {
             color
         } else {
-            MUTED.gamma_multiply(0.4)
+            MUTED().gamma_multiply(0.4)
         };
         microphone(
             ui,
@@ -108,12 +119,12 @@ pub(super) fn show(
             let y = points.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
             ui.painter().line_segment(
                 [pos2(left + 14. * scale, y), pos2(right - 14. * scale, y)],
-                Stroke::new(scale, MUTED.gamma_multiply(0.5)),
+                Stroke::new(scale, MUTED().gamma_multiply(0.5)),
             );
             for point in points.iter().filter(|p| p.y < y - 24. * scale) {
                 ui.painter().line_segment(
                     [*point + vec2(0., 24. * scale), pos2(point.x, y)],
-                    Stroke::new(scale, MUTED.gamma_multiply(0.5)),
+                    Stroke::new(scale, MUTED().gamma_multiply(0.5)),
                 );
             }
         }
@@ -132,7 +143,7 @@ pub(super) fn show(
             if active.iter().any(|v| v.name == *name) {
                 color
             } else {
-                MUTED.gamma_multiply(0.4)
+                MUTED().gamma_multiply(0.4)
             },
             font_scale,
         );

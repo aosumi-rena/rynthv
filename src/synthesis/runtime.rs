@@ -6,6 +6,7 @@ mod export;
 mod library;
 mod metronome;
 mod mixer;
+mod midi_input;
 mod playback;
 mod recordings;
 mod routing;

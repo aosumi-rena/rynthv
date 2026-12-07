@@ -17,22 +17,31 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
     let revision = revision.to_str().ok_or("Invalid instrument revision")?
         .parse::<rynthv::synthesis::voice::VoiceRevision>()?;
     let score = args.next().map(PathBuf::from).ok_or("Expected an instrument note JSON file")?;
-    let wav = match args.next() {
-        None => None,
-        Some(flag) if flag == "--wav" => Some(
-            args.next().map(PathBuf::from).ok_or("Expected an output WAV path")?,
-        ),
-        Some(_) => return Err("Expected --wav PATH after the note JSON file".into()),
-    };
-    if args.next().is_some() {
-        return Err("Unexpected argument after the output WAV path".into());
+    let mut settings = instruments::InstrumentSettings { accept_any_v4_signature, ..Default::default() };
+    let mut room = None;
+    let mut mic_params = None;
+    let mut wav = None;
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or_else(||format!("Expected a value for {}", flag.to_string_lossy()))?;
+        match flag.to_str() {
+            Some("--room") if room.is_none() => room = Some(value.into_string().map_err(|_|"Invalid room name")?),
+            Some("--room-pack") if settings.room_pack.is_none() => settings.room_pack = Some(value.into()),
+            Some("--mic-params") if mic_params.is_none() => {
+                let bytes = std::fs::read(value).map_err(|e|e.to_string())?;
+                let data: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
+                if !data.is_object() {return Err("Expected the instrument track micParams object".into())}
+                mic_params = Some(data);
+            }
+            Some("--wav") if wav.is_none() => wav = Some(PathBuf::from(value)),
+            _ => return Err(format!("Unknown or repeated option: {}", flag.to_string_lossy())),
+        }
     }
     let entry = catalog.entries.iter().find(|e|
         e.selection.database_id == id.to_string_lossy() && e.selection.revision == revision
     ).ok_or_else(||format!("Instrument not discovered: {:?}",catalog.warnings))?;
     let notes = serde_json::from_slice(&std::fs::read(score).map_err(|e|e.to_string())?)
         .map_err(|e|e.to_string())?;
-    let audio = instruments::preview(entry,notes,accept_any_v4_signature)?;
+    let audio = instruments::preview_with_mix(entry, notes, &settings, room.as_deref(), mic_params.as_ref())?;
     if audio.is_empty() || audio.iter().any(|v|!v.is_finite()) {
         return Err("No finite PCM was emitted".into());
     }
@@ -53,7 +62,7 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
 fn main()->ExitCode {
     let mut args=std::env::args_os().skip(1);
     let Some(root)=args.next().map(PathBuf::from) else {
-        eprintln!("Usage: rynthv-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] ROOT [DATABASE_ID REVISION NOTES [--wav PATH]]");return ExitCode::FAILURE;
+        eprintln!("Usage: rynthv-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] ROOT [DATABASE_ID REVISION NOTES [--room NAME] [--room-pack PATH] [--mic-params JSON_FILE] [--wav PATH]]");return ExitCode::FAILURE;
     };
     if root.as_os_str()=="--instruments" {
         return match instruments(args) {

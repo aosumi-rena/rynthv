@@ -16,6 +16,8 @@ pub struct Note {
     #[serde(default = "half")]
     pub dynamic: f32,
     #[serde(default)]
+    pub dynamics_curve: Vec<f32>,
+    #[serde(default)]
     pub automatic_dynamics: bool,
     #[serde(default)]
     pub automatic_articulations: bool,
@@ -69,6 +71,10 @@ pub struct Record {
 }
 pub fn records(notes: &[Note]) -> Result<Vec<Record>> {
     for note in notes {
+        if !note.dynamics_curve.is_empty() && (note.dynamics_curve.len() != note.length
+            || note.dynamics_curve.iter().any(|value| !value.is_finite())) {
+            return fail("Invalid instrument note dynamics curve");
+        }
         if !note.time_dispersion.is_finite() || !(0.0..=2.0).contains(&note.time_dispersion)
             || !note.pitch_dispersion.is_finite() || !(0.0..=2.0).contains(&note.pitch_dispersion) {
             return fail("Invalid instrument ensemble spread");
@@ -141,12 +147,20 @@ pub fn basic(recs: &[Record], width: usize, notes: &[Note]) -> Tensor {
         if let Some(note)=r.note && let Some(direction)=super::super::direction::index(&notes[note].direction).expect("validated direction") {
             a[i*width+width-5+direction]=1.;
         }
-        if width == 29 && let Some(note) = r.note {
-            let flags = notes[note].encoded_articulations;
-            a[i * width + 3..i * width + 19].copy_from_slice(&flags);
-        }
     }
     Tensor::new(vec![1, recs.len(), width], a)
+}
+pub fn main_basic(recs: &[Record], notes: &[Note], vocabulary: &[super::super::articulation::Row]) -> Result<Tensor> {
+    let mut result = basic(recs, 29, notes);
+    let data = std::sync::Arc::make_mut(&mut result.data);
+    for (row, record) in recs.iter().enumerate() {
+        if let Some(note) = record.note {
+            data[row * 29 + 3..row * 29 + 24].copy_from_slice(
+                &super::super::articulation::features(&notes[note].articulations, vocabulary, 21)?,
+            );
+        }
+    }
+    Ok(result)
 }
 pub fn segments(notes: &[Note], frames: usize) -> Vec<(usize, usize, usize, u32)> {
     let mut s = Vec::new();
@@ -369,6 +383,17 @@ pub fn latent_features(
     let mut controls = vec![0.; frames / 4 * 2];
     for row in controls.chunks_mut(2) {
         row[0] = 0.5;
+    }
+    if notes.iter().any(|note| !note.dynamics_curve.is_empty()) {
+        let mut dynamics = vec![0.; frames];
+        for note in notes {
+            for (offset, &value) in note.dynamics_curve.iter().enumerate() {
+                if let Some(slot) = dynamics.get_mut(note.start + offset) { *slot = value; }
+            }
+        }
+        for (row, control) in controls.chunks_mut(2).enumerate() {
+            control[1] = dynamics[row * 4..row * 4 + 4].iter().sum::<f32>() / 4.;
+        }
     }
     for note in notes.iter().filter(|n| n.linked_before && n.linked_after) {
         let begin = (note.start / 4).min(frames / 4);

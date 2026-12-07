@@ -13,6 +13,7 @@ impl App {
         if save_as && !self.can_save_project_as() {
             return false;
         }
+        self.stop_midi_recording(false);
         ui::piano::cancel_audition(self);
         ui::tempo_input::finish(self);
         self.commit_lyric();
@@ -45,6 +46,7 @@ impl App {
         match storage::save(&path, &project) {
             Ok(()) => {
                 self.editor.mark_saved();
+                self.preferences.remember_project(&path);
                 self.path = Some(path);
                 self.status = t("工程已保存").into();
                 true

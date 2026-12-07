@@ -88,7 +88,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     .font(FontId::new(16.0, FontFamily::Name("SectionTitle".into()))),
             );
             ui.add_space(4.0);
-            ui.label(RichText::new(label).color(MUTED));
+            ui.label(RichText::new(label).color(MUTED()));
             let input = ui.add_sized(
                 vec2(WIDTH, 28.0),
                 TextEdit::singleline(&mut edit.value)
@@ -109,7 +109,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             }
             if matches!(edit.target, Target::Meter(_)) {
                 ui.add_space(4.0);
-                ui.label(RichText::new(crate::i18n::t("分母")).color(MUTED));
+                ui.label(RichText::new(crate::i18n::t("分母")).color(MUTED()));
                 ComboBox::from_id_salt("time-event-denominator")
                     .width(WIDTH)
                     .selected_text(edit.denominator.to_string())
@@ -128,7 +128,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 let size = vec2((WIDTH - 8.0) / 2.0, 32.0);
                 cancel = ui.add_sized(size, Button::new(crate::i18n::t("取消"))).clicked();
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS));
+                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
                 submit |= super::prompt::action_button(ui, confirm, size, true, accent).clicked();
             });
         });

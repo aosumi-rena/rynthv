@@ -47,7 +47,7 @@ impl Widget{
                     let height=self.height.unwrap_or(64.);
                     if height==0.{ui.allocate_exact_size(vec2(ui.available_width(),0.),Sense::hover()).1}
                     else{ui.add_sized(vec2(ui.available_width(),height),TextEdit::multiline(&mut text).desired_rows(3)
-                        .margin(vec2(7.,5.)).background_color(crate::ui::theme::BORDER))}
+                        .margin(vec2(7.,5.)).background_color(crate::ui::theme::BORDER()))}
                 }else{crate::ui::panels::controls::field(ui,&mut text)};
                 if *focus&&response.rect.height()>0.&&ui.is_enabled(){response.request_focus();*focus=false;}
                 changed=response.changed();if changed{*value=json!(text);}

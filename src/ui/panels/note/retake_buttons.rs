@@ -55,16 +55,16 @@ fn button(ui: &mut Ui, width: f32, component: RetakeComponent) -> Response {
         rect,
         3,
         if response.is_pointer_button_down_on() {
-            BUTTON_ACTIVE
+            BUTTON_ACTIVE()
         } else if hovered {
-            BUTTON_HOVER
+            BUTTON_HOVER()
         } else {
-            BORDER
+            BORDER()
         },
-        Stroke::new(0.6, BUTTON),
+        Stroke::new(0.6, BUTTON()),
         StrokeKind::Inside,
     );
-    let ink = if enabled { TEXT } else { MUTED };
+    let ink = if enabled { TEXT() } else { MUTED() };
     let center = pos2(rect.center().x, rect.top() + 34.0);
     match component {
         RetakeComponent::Duration | RetakeComponent::Pitch => {

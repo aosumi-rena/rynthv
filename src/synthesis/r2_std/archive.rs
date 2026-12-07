@@ -188,7 +188,7 @@ fn node(data: &[u8], offset: usize, tag: u16) -> Result<&[u8]> {
     Ok(block)
 }
 
-pub(super) fn name_key(name: &[u8]) -> u32 {
+pub(crate) fn name_key(name: &[u8]) -> u32 {
     fn fold(mut hash: u32, bytes: &[u8]) -> u32 {
         for &byte in bytes {
             hash = (hash ^ (byte as i8 as i32 as u32)).wrapping_mul(0x1000193);

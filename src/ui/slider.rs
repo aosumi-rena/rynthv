@@ -172,7 +172,7 @@ impl<'a> Slider<'a> {
                 Align2::LEFT_TOP,
                 self.label,
                 FontId::proportional(12.),
-                MUTED,
+                MUTED(),
             );
         }
         let format = |v| self.formatter.map_or_else(|| self.range.text(v), |f| f(v));

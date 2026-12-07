@@ -23,7 +23,7 @@ pub(super) fn append_instruments(mix:&mut RecordingMix,project:&crate::model::Pr
         if controls.mute||(!solo.is_empty()&&!solo.contains(&track.id)){continue}
         for audio in &output.parts {
         let frames=audio.frames();let start=(audio.start_seconds()*48000.0).round() as i64;
-        let (left,right)=controls.gains(audio.layout());
+        let (left,right)=controls.instrument_gains(audio.layout());
         let layer=AudioLayer{track_id:track.id,audio:Arc::clone(audio),start_frame:start,source_start:0,frames,gains:[left as f32,right as f32]};
         mix.end=mix.end.max(layer.end_frame());mix.layers.push(layer);
         }
@@ -37,6 +37,20 @@ struct Controls {
     solo: bool,
     gain: f64,
     pan: f64,
+}
+
+pub(super) fn export_gains(track: &crate::model::Track, bypass: crate::synthesis::mixing_options::ExportBypass) -> Result<[[f32; 2]; 2], String> {
+    let mut controls = Controls::values(&track.mixer)?;
+    if bypass.gain { controls.gain = 1.0; }
+    if bypass.pan { controls.pan = 0.0; }
+    Ok([ChannelLayout::Mono, ChannelLayout::Stereo].map(|layout| {
+        let (left, right) = if track.is_instrument() {
+            controls.instrument_gains(layout)
+        } else {
+            controls.gains(layout)
+        };
+        [left as f32, right as f32]
+    }))
 }
 
 struct Span<'a> {
@@ -246,6 +260,16 @@ pub(super) fn morph_layer(track_id: u64, gains: [f32; 2], audio: Arc<RenderedAud
 }
 
 impl Controls {
+    fn instrument_gains(&self, layout: ChannelLayout) -> (f64, f64) {
+        match layout {
+            ChannelLayout::Stereo => (
+                self.gain * (1.0 - self.pan.max(0.0)),
+                self.gain * (1.0 + self.pan.min(0.0)),
+            ),
+            ChannelLayout::Mono => self.gains(layout),
+        }
+    }
+
     fn gains(&self, layout: ChannelLayout) -> (f64, f64) {
         let (left, right) = match layout {
             ChannelLayout::Mono => {

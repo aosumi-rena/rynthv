@@ -72,7 +72,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let tonic=crate::ui::scale::Tonic::ALL[semitones.rem_euclid(12) as usize].short_label();
         let frequency=440.*2f64.powf(transpose/12.);
         let text=format!("{}: {tonic}, A4 = {:.3} Hz",crate::i18n::t("Key"),frequency);
-        Frame::new().fill(BORDER).corner_radius(4).inner_margin(8).show(ui,|ui|{ui.set_width(ui.available_width());ui.label(text);});
+        Frame::new().fill(BORDER()).corner_radius(4).inner_margin(8).show(ui,|ui|{ui.set_width(ui.available_width());ui.label(text);});
         super::controls::tuning(app,ui);
     });
     super::section(ui,crate::i18n::t("Scale"),|ui|crate::ui::scale::controls::instrument(app,ui));

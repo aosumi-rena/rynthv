@@ -13,6 +13,10 @@ pub(super) struct Import {
 impl App {
     pub(super) fn begin_project_import(&mut self,path:PathBuf,mode:MidiImportMode,ctx:&Context) {
         if self.project_import.is_some(){self.error=Some(crate::i18n::t("已有工程正在导入。").into());return;}
+        if crate::storage::ProjectFormat::from_path(&path) == Some(crate::storage::ProjectFormat::Svp) {
+            self.open_native_project(path, mode);
+            return;
+        }
         let (tx,rx)=mpsc::channel();let source=path.clone();let wake=ctx.clone();
         match std::thread::Builder::new().name("project-import".into()).spawn(move||{
             let _=tx.send(rynthv::project_import::convert(&source).map(|p|(p,None)));
@@ -76,15 +80,9 @@ impl App {
         }
 
         self.piano_collapsed=false;self.view.arrangement_collapsed=false;
-        if let Some(first)=self.editor.notes().first() {
-            let reference=self.editor.active_ref();
-            let offset=reference.map_or(0,|r|r.blick_offset);
-            let pitch=first.pitch+reference.map_or(0,|r|r.pitch_offset);
-            let start=crate::model::beats(first.onset+offset).floor().max(0.0);
-            self.view.piano.start=start;self.view.arrangement.start=start;
-            self.view.top_pitch=(pitch+9).clamp(12,127) as f32;
-        }else if let Some(clip)=self.editor.current_track().audio_clip() {
-            self.view.arrangement.start=crate::model::beats(self.editor.project.time.position_at(clip.onset_seconds)).max(0.0);
+        self.focus_group_start();
+        if let Some((start, _)) = self.editor.current_track().audio_window() {
+            self.view.arrangement.start = crate::model::beats(self.editor.project.time.position_at(start));
         }
         self.status=crate::lformat!("已导入 {}",import.source.file_name().unwrap_or_default().to_string_lossy());
     }

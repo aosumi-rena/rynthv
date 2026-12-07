@@ -32,7 +32,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0);
     let pan=app.view_pan.drag(ui,crate::ui::view_pan::Target::Phonemes,canvas,
         app.gesture.is_none() && app.group_gesture.is_none());
-    app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(0.0);
+    app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(app.view.piano.min_start);
     grid(
         ui,
         canvas,
@@ -42,7 +42,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     );
     let labels = Rect::from_min_size(canvas.min, vec2(canvas.width(), 32.0));
     ui.painter()
-        .hline(canvas.x_range(), labels.bottom(), Stroke::new(0.7, EDGE));
+        .hline(canvas.x_range(), labels.bottom(), Stroke::new(0.7, EDGE()));
     let mut cells = Vec::new();
     let mut seen = BTreeSet::new();
     let color = crate::ui::track_color::TrackColors::new(app.editor.current_track()).accent;
@@ -90,12 +90,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 let painter = ui
                     .painter()
                     .with_clip_rect(canvas.intersect(ui.clip_rect()));
-                painter.rect_filled(r.shrink2(vec2(0.5,0.0)),CornerRadius{nw:4,ne:4,sw:0,se:0},BUTTON.gamma_multiply(0.45));
-                painter.vline(r.left(), canvas.y_range(), Stroke::new(0.7, GRID));
+                painter.rect_filled(r.shrink2(vec2(0.5,0.0)),CornerRadius{nw:4,ne:4,sw:0,se:0},BUTTON().gamma_multiply(0.45));
+                painter.vline(r.left(), canvas.y_range(), Stroke::new(0.7, GRID()));
                 if active && ui.input(|i|i.pointer.hover_pos().is_some_and(|p|r.contains(p))) {
                     painter.rect_filled(r,0,Color32::WHITE.gamma_multiply(0.04));
-                    painter.vline(r.left(),canvas.y_range(),Stroke::new(1.0,TEXT));
-                    painter.vline(r.right(),canvas.y_range(),Stroke::new(1.0,TEXT));
+                    painter.vline(r.left(),canvas.y_range(),Stroke::new(1.0,TEXT()));
+                    painter.vline(r.right(),canvas.y_range(),Stroke::new(1.0,TEXT()));
                 }
                 let label = r.intersect(labels);
                 painter
@@ -105,7 +105,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         Align2::CENTER_CENTER,
                         &phone.token,
                         FontId::proportional(12.0),
-                        if active { TEXT } else { MUTED },
+                        if active { TEXT() } else { MUTED() },
                     );
                 let cell = Cell {
                     phone,
@@ -117,7 +117,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     &painter,
                     &cell,
                     Rect::from_min_max(pos2(canvas.left(), labels.bottom()), canvas.max),
-                    if active { color } else { MUTED },
+                    if active { color } else { MUTED() },
                 );
                 cells.push(cell);
             }

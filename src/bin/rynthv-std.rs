@@ -29,6 +29,10 @@ fn run()->Result<(),String> {
         track.main_ref.database=serde_json::json!({"id":inventory.database_id,"name":config.name,"version":config.version,"backendType":""});
         let audition:Vec<(&str,i32)>=if config.default_language=="mandarin"{
             vec![("你",60),("好",64),("世",67),("界",62)]
+        }else if config.default_language=="english"{
+            vec![("sing",60),("this",62),("song",64),("with",62),("me",60)]
+        }else if config.default_language=="spanish"{
+            vec![("mi",60),("voz",62),("va",64),("al",62),("sol",60)]
         }else if config.family==rynthv::synthesis::voice::VoiceFamily::R1Std{
             vec![("ka",60),("e",62),("ru",64),("no",65),("u",67),("ta",65),("ga",64)]
         }else{vec![("あ",60),("い",64),("う",67),("え",62),("お",65)]};

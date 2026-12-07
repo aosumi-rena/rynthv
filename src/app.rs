@@ -1,5 +1,10 @@
 mod instrumental;
 mod clipboard;
+mod recovery;
+mod extract_notes;
+mod export;
+mod recording;
+mod legacy_project;
 mod midi;
 mod project_import;
 mod project_drop;
@@ -42,6 +47,8 @@ pub enum FileAction {
 }
 pub struct App {
     pub editor: Editor,
+    pub recording: recording::Recording,
+    legacy_project: Option<legacy_project::Pending>,
     pub synthesis: synthesis::runtime::Runtime,
     pub view: ViewState,
     pub preferences: ui::settings::Preferences,
@@ -57,7 +64,10 @@ pub struct App {
     pub resource_picker_requested: bool,
     pub unison_split: Option<ui::unison_split::Dialog>,
     pub smart_quantize: Option<ui::smart_quantize::Dialog>,
+    pub trace_pitch: Option<ui::trace_pitch::Dialog>,
     pub ornament: Option<ui::ornament::Dialog>,
+    recovery: recovery::Recovery,
+    pub extract_notes: Option<extract_notes::Extraction>,
     pub tempo_analysis:Option<ui::instrumental::tempo::Job>,
     pub instrument_rewrite:Option<ui::instruments::rewrite::Job>,
     pub rocoflex: ui::rocoflex::Integration,
@@ -103,12 +113,12 @@ impl App {
             self.error = Some(e);
         }
         if let Some(call) = self.bridge.next() {
-            let busy = self.editor.is_editing() || self.gesture.is_some() || self.group_gesture.is_some()
+            let busy = self.legacy_project.is_some() || self.recording.active() || self.recording.has_dialog() || self.editor.is_editing() || self.gesture.is_some() || self.group_gesture.is_some()
                 || self.pending.is_some() || self.lyric.is_some() || self.fill_lyrics.is_some()
                 || self.rename.is_some() || self.project_import.is_some() || self.midi_import.is_some()
                 || self.audio_drag.is_some() || self.audio_import.is_some() || self.dropped_project.is_some()
                 || self.bpm_edit.is_some() || self.time_edit.is_some() || self.settings || self.about
-                || self.voice_manager || self.instrument_manager || self.instrument_mixer || self.unison_split.is_some() || self.smart_quantize.is_some() || self.ornament.is_some()
+                || self.voice_manager || self.instrument_manager || self.instrument_mixer || self.unison_split.is_some() || self.smart_quantize.is_some() || self.ornament.is_some() || self.extract_notes.is_some() || self.trace_pitch.is_some()
                 || self.control_presets.is_naming() || self.preset_library.is_naming()
                 || self.synthesis.context_import.dialog.is_some() || self.rocoflex.owns_keyboard(ctx)
                 || self.error.is_some() || self.scripts.has_dialog() || Popup::is_any_open(ctx);
@@ -163,6 +173,8 @@ impl App {
         let last_preferences =
             serde_json::to_string_pretty(&preferences).expect("valid interface preferences");
         let mut app = Self {
+            recording: Default::default(),
+            legacy_project: None,
             editor: Editor::new(blank_project(preferences.default_instrument_track)),
             synthesis: synthesis::runtime::Runtime::new(cc.egui_ctx.clone()),
             view,
@@ -179,7 +191,10 @@ impl App {
             resource_picker_requested:false,
             unison_split: None,
             smart_quantize: None,
+            trace_pitch: None,
             ornament:None,
+            recovery:Default::default(),
+            extract_notes:None,
             tempo_analysis:None,
             instrument_rewrite:None,
             rocoflex: ui::rocoflex::Integration::new(cc.wgpu_render_state.clone()),
@@ -220,6 +235,9 @@ impl App {
             window_title: String::new(),
         };
         app.restore_transport_choices();
+        if let Err(error) = app.synthesis.set_midi_input(&app.preferences.midi_input) {
+            app.status = error;
+        }
         app.synthesis.set_metronome(app.preferences.metronome);
         if let Some(path) = path {
             app.open_path(path);
@@ -227,6 +245,7 @@ impl App {
         app
     }
     pub fn open_path(&mut self, path: PathBuf) {
+        self.stop_midi_recording(false);
         self.project_import=None;
         if storage::ProjectFormat::from_path(&path).is_none() {
             let ctx = self.context.clone();
@@ -241,48 +260,55 @@ impl App {
         }
         ui::piano::cancel_audition(self);
         self.midi_import = None;
-        match storage::load(&path) {
-            Ok(project) => {
-                self.scripts.stop();
-                self.editor = Editor::new(project);
-                self.restore_transport_choices();
-                self.synthesis.reset_project();
-                self.rocoflex.clear();
-                self.path = Some(path);
-                self.gesture = None;
-                self.piano_anchor = ui::piano::AnchorSelection::default();
-                self.parameter_lane = Default::default();
-                self.phoneme_focus = None;
-                self.group_gesture = None;
-                self.audio_drag = None;
-                self.audio_import = None;
-                self.view_pan = ui::view_pan::ViewPan::default();
-                self.rename = None;
-                self.time_edit = None;
-                self.bpm_edit = None;
-                self.lyric = None;
-                self.fill_lyrics = None;
-                let reference = self.editor.active_ref();
-                let first = reference.and_then(|r| {
-                    self.editor.notes().iter().find_map(|n| {
-                        r.note_range(n)
-                            .map(|(start, _)| (start, n.pitch + r.pitch_offset))
-                    })
-                });
-                self.view.piano.start = beats(first.map_or_else(
-                    || reference.map_or(0, |r| r.blick_absolute_begin),
-                    |(start, _)| start,
-                ))
-                .floor()
-                .max(0.0);
-                if let Some((_, pitch)) = first {
-                    self.view.top_pitch = (pitch + 9).clamp(12, 127) as f32;
-                }
-            }
-            Err(e) => self.error = Some(e),
+        self.open_native_project(path, MidiImportMode::NewProject);
+    }
+
+    fn install_open_project(&mut self, path: PathBuf, project: crate::model::Project) {
+        self.preferences.remember_project(&path);
+        self.scripts.stop();
+        self.editor = Editor::new(project);
+        self.restore_transport_choices();
+        self.synthesis.reset_project();
+        self.rocoflex.clear();
+        self.path = Some(path);
+        self.gesture = None;
+        self.piano_anchor = ui::piano::AnchorSelection::default();
+        self.parameter_lane = Default::default();
+        self.phoneme_focus = None;
+        self.group_gesture = None;
+        self.audio_drag = None;
+        self.audio_import = None;
+        self.view_pan = ui::view_pan::ViewPan::default();
+        self.rename = None;
+        self.time_edit = None;
+        self.bpm_edit = None;
+        self.lyric = None;
+        self.fill_lyrics = None;
+        self.focus_group_start();
+    }
+
+    fn focus_group_start(&mut self) {
+        self.view.sync_timeline_bounds(&self.editor);
+        let reference = self.editor.active_ref();
+        let first = reference.and_then(|r| {
+            self.editor.notes().iter().filter_map(|n| {
+                r.note_range(n)
+                    .map(|(start, _)| (start, n.pitch + r.pitch_offset))
+            }).min_by_key(|&(start, _)| start)
+        });
+        self.view.piano.start = beats(first.map_or_else(
+            || reference.map_or_else(|| ticks(self.view.piano.min_start), |r| r.blick_absolute_begin),
+            |(start, _)| start,
+        ))
+        .floor()
+        .max(self.view.piano.min_start);
+        self.view.arrangement.start = self.view.piano.start;
+        if let Some((_, pitch)) = first {
+            self.view.top_pitch = (pitch + 9).clamp(12, 127) as f32;
         }
     }
     pub fn request_file(&mut self, action: FileAction, ctx: &Context) {
+        self.stop_midi_recording(false);
         ui::piano::cancel_audition(self);
         ui::tempo_input::finish(self);
         self.time_edit = None;
@@ -395,6 +421,9 @@ impl App {
         }
     }
     fn dialogs(&mut self, ctx: &Context) {
+        self.poll_recovery(ctx);
+        self.poll_extraction();
+        ui::extract_notes::dialog(self,ctx);
         self.dropped_project_dialog(ctx);
         if let Some(action) = self.pending.clone() {
             let title=match &action {FileAction::New=>crate::i18n::t("新建..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("打开..."),FileAction::ImportMidi=>crate::i18n::t("导入..."),FileAction::Close=>crate::i18n::t("退出...")};
@@ -428,10 +457,13 @@ impl App {
         ui::instruments::dialog(self,ctx);
         ui::instruments::mixer_dialog(self,ctx);
         ui::presets::dialog(self,ctx);
+        ui::recording::dialog(self, ctx);
+        self.legacy_project_dialog(ctx);
     }
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.view.sync_timeline_bounds(&self.editor);
         ui::theme::set_accent(ui, if self.editor.current_track().is_instrument() {
             self.preferences.instrument_accent
         } else {
@@ -452,7 +484,7 @@ impl eframe::App for App {
         if !self.rocoflex.owns_drop(&ctx) && let Some(path)=dropped.first() {
             if dropped.len()!=1 {
                 self.error=Some(crate::i18n::t("Please drop one file at a time.").into());
-            } else if self.project_import.is_some() || self.dropped_project.is_some() || self.midi_import.is_some() || self.audio_import.is_some() || self.pending.is_some() {
+            } else if self.legacy_project.is_some() || self.project_import.is_some() || self.dropped_project.is_some() || self.midi_import.is_some() || self.audio_import.is_some() || self.pending.is_some() {
                 self.error=Some(crate::i18n::t("已有工程正在导入。").into());
             } else if storage::ProjectFormat::from_path(path) == Some(storage::ProjectFormat::Rvp) {
                 self.request_file(FileAction::OpenPath(path.clone()), &ctx);
@@ -468,12 +500,12 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             self.request_file(FileAction::Close, &ctx);
         }
-        let audio_seconds = self.synthesis.playback_clock(self.editor.transport.playing);
-        let looped = self.editor.transport.update(
-            &self.editor.project.time,
-            self.editor.project.end().max(32 * QUARTER),
-            audio_seconds,
-        );
+        let (play_until, clock) = match self.recording.active() {
+            true => (i64::MAX, self.synthesis.recording_clock()),
+            false => (self.editor.project.end().max(32 * QUARTER), self.synthesis.playback_clock(self.editor.transport.playing)),
+        };
+        let looped = self.editor.transport.update(&self.editor.project.time, play_until, clock);
+        self.poll_midi_recording();
         let transport_position = self.editor.transport.position;
         ui::scripts::poll(self,&ctx);
         if self.editor.transport.playing {
@@ -481,6 +513,8 @@ impl eframe::App for App {
         }
         ui::transport::shortcuts(self, &ctx);
         if self.pending.is_none()
+            && self.legacy_project.is_none()
+            && !self.recording.has_dialog()
             && self.dropped_project.is_none()
             && !self.rocoflex.owns_keyboard(&ctx)
             && self.error.is_none()
@@ -489,7 +523,7 @@ impl eframe::App for App {
             && !self.instrument_manager
             && !self.instrument_mixer
             && self.unison_split.is_none()
-            && self.smart_quantize.is_none() && self.ornament.is_none()
+            && self.smart_quantize.is_none() && self.ornament.is_none() && self.extract_notes.is_none() && self.trace_pitch.is_none()
             && self.synthesis.context_import.dialog.is_none()
             && !self.about
             && self.rename.is_none()
@@ -518,7 +552,7 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(ViewportCommand::Title(title));
         }
         let rect = ui.max_rect();
-        ui.painter().rect_filled(rect, 0, ui::theme::BACKGROUND);
+        ui.painter().rect_filled(rect, 0, ui::theme::BACKGROUND());
         let menu = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 27.0));
         ui::chrome::menus(self, &mut ui::child(ui, menu, "menu"));
         let transport = Rect::from_min_max(
@@ -556,12 +590,12 @@ impl eframe::App for App {
                 } else {
                     &self.status
                 };
-                ui.label(RichText::new(crate::i18n::message(hint)).size(11.0).color(ui::theme::MUTED));
+                ui.label(RichText::new(crate::i18n::message(hint)).size(11.0).color(ui::theme::MUTED()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(
                         RichText::new(crate::i18n::message(ui::synthesis::status(self)))
                             .size(11.0)
-                            .color(ui::theme::MUTED),
+                            .color(ui::theme::MUTED()),
                     );
                 });
             });
@@ -574,6 +608,7 @@ impl eframe::App for App {
             ui::fill_lyrics::show(self, &ctx);
             ui::unison_split::show(self, &ctx);
             ui::smart_quantize::show(self, &ctx);
+            ui::trace_pitch::show(self, &ctx);
             ui::ornament::show(self,&ctx);
             ui::instrumental::tempo::poll(self,&ctx);
             ui::midi_import::show(self, &ctx);

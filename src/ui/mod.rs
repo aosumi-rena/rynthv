@@ -1,9 +1,13 @@
 pub mod arrangement;
+pub mod extract_notes;
 pub mod arrangement_tracks;
 pub mod chrome;
 pub mod fill_lyrics;
 pub mod unison_split;
+pub mod recording;
+pub mod sv1_migration;
 pub mod smart_quantize;
+pub mod trace_pitch;
 pub mod ornament;
 pub mod group_edit;
 pub mod group_geometry;
@@ -89,7 +93,7 @@ pub fn section_title(ui: &mut Ui, text: &str, payload: state::DragPayload) -> Re
         Label::new(
             RichText::new(text)
                 .font(theme::section_title_font())
-                .color(theme::TEXT),
+                .color(theme::TEXT()),
         )
         .selectable(false)
         .sense(Sense::drag()),

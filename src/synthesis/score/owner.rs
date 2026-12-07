@@ -48,7 +48,7 @@ pub fn prepare_owner(
     }
     let mut phrase = ExplicitScore::from_owner(&clean, lexicon, duration_tree, family)?
         .prepare(duration_tree, family, lexicon.default_language_key())?;
-    phrase.pitch_controls = super::PreparedPitchControls::new(input)?;
+    phrase.pitch_controls = super::PreparedPitchControls::for_score(input, family == VoiceFamily::Sv1)?;
     if input.experiments.settings.active(input.experiments.settings.component_curves) {
         clean.automation=input.automation.clone();
         clean.automation.retain(|key,_|!key.starts_with("dds")&&!key.starts_with("voiceBlend_")&&!matches!(key.as_str(),"growl_frequency"|"growl_amplitude"));

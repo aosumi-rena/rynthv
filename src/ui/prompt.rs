@@ -57,7 +57,7 @@ pub fn preset_name(ctx:&Context,id:&str,text:&mut String,focus:&mut bool)->Optio
             let valid=!text.trim().is_empty()&&!text.chars().any(char::is_control);
             ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS)).corner_radius(4);
+                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS())).corner_radius(4);
                 if action_button(ui, confirm, vec2(80., 28.), valid, accent).clicked(){answer=Some(true);}
                 if ui.add_sized(vec2(80.,28.),Button::new(crate::i18n::t("取消"))).clicked(){answer=Some(false);}
             });
@@ -97,13 +97,13 @@ pub fn choices(
             Frame::NONE
                 .fill(Color32::from_rgb(61, 59, 64))
                 .corner_radius(4)
-                .stroke(Stroke::new(0.5, MUTED)),
+                .stroke(Stroke::new(0.5, MUTED())),
         )
         .show(ctx, |ui| {
             let font = FontId::new(14.0, FontFamily::Name("SectionTitle".into()));
             let widths = labels.map(|s| {
                 (ui.painter()
-                    .layout_no_wrap(s.to_owned(), font.clone(), TEXT)
+                    .layout_no_wrap(s.to_owned(), font.clone(), TEXT())
                     .size()
                     .x
                     + 24.0)
@@ -134,11 +134,11 @@ pub fn choices(
                 Align2::LEFT_CENTER,
                 title,
                 FontId::new(16.0, FontFamily::Name("SectionTitle".into())),
-                TEXT,
+                TEXT(),
             );
             let body = Rect::from_min_max(r.min + vec2(64.0, 52.0), r.max - vec2(24.0, 64.0));
             let mut text = super::child(ui, body, (id, "message"));
-            text.add(Label::new(RichText::new(message).size(12.0).color(MUTED)).wrap());
+            text.add(Label::new(RichText::new(message).size(12.0).color(MUTED())).wrap());
             let mut x = r.right() - 24.0 - widths.iter().sum::<f32>() - 16.0;
             for (i, label) in labels.into_iter().enumerate() {
                 let rect = Rect::from_min_size(pos2(x, r.top() + 116.0), vec2(widths[i], 32.0));
@@ -149,12 +149,12 @@ pub fn choices(
                 } else if i == 1 && destructive_middle {
                     Color32::from_rgb(255, 91, 38)
                 } else {
-                    TEXT
+                    TEXT()
                 };
                 let fill = if i == 2 {
                     accent(&button)
                 } else {
-                    BUTTON
+                    BUTTON()
                 };
                 let action = Button::new(RichText::new(label).font(font.clone()).color(color)).corner_radius(4);
                 if action_button(&mut button, action, rect.size(), true, fill).clicked() {
@@ -179,12 +179,12 @@ pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
             Frame::NONE
                 .fill(Color32::from_rgb(61, 59, 64))
                 .corner_radius(4)
-                .stroke(Stroke::new(0.5, MUTED)),
+                .stroke(Stroke::new(0.5, MUTED())),
         )
         .show(ctx, |ui| {
             let text =
                 ui.painter()
-                    .layout(message.into(), FontId::proportional(12.0), MUTED, 336.0);
+                    .layout(message.into(), FontId::proportional(12.0), MUTED(), 336.0);
             let height = (text.size().y + 130.0).max(172.0);
             let (r, _) = ui.allocate_exact_size(vec2(420.0, height), Sense::hover());
             let p = ui.painter();
@@ -210,9 +210,9 @@ pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
                 Align2::LEFT_CENTER,
                 title,
                 FontId::new(16.0, FontFamily::Name("SectionTitle".into())),
-                TEXT,
+                TEXT(),
             );
-            p.galley(r.min + vec2(64.0, 62.0), text, MUTED);
+            p.galley(r.min + vec2(64.0, 62.0), text, MUTED());
             let rect =
                 Rect::from_min_size(pos2(r.left() + 296.0, r.bottom() - 56.0), vec2(100.0, 32.0));
             let mut button = super::child(ui, rect, "error-acknowledgement");
@@ -220,7 +220,7 @@ pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
             let action = Button::new(
                 RichText::new(crate::i18n::t("确定"))
                     .font(FontId::new(14.0, FontFamily::Name("SectionTitle".into())))
-                    .color(CANVAS),
+                    .color(CANVAS()),
             ).corner_radius(4);
             accepted = action_button(&mut button, action, rect.size(), true, fill).clicked();
         });

@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 pub enum PerformanceParameter {
     Expression,
     Vibrato,
+    Manual(&'static str),
     RapTone,
     RapIntonation,
     ChoirOnset,
@@ -17,6 +18,7 @@ pub enum PerformanceParameter {
 
 pub struct PerformanceSelection {
     pub mode: Option<NoteMode>,
+    pub manual_pitch: Option<bool>,
     pub expression_x: Option<f64>,
     pub expression_y: Option<f64>,
     pub vibrato: Option<f64>,
@@ -45,7 +47,11 @@ impl Editor {
         let Some(first) = values.first() else {
             return Ok(None);
         };
+        let project_manual = self.project.extra.get("instantModeEnabled").and_then(serde_json::Value::as_bool) == Some(false);
+        let manual = |note: &Note| note.extra.get("instantMode").and_then(serde_json::Value::as_bool).map_or(project_manual, |v| !v);
+        let first_manual = manual(notes[0]);
         Ok(Some(PerformanceSelection {
+            manual_pitch: notes.iter().all(|n| manual(n) == first_manual).then_some(first_manual),
             mode: values
                 .iter()
                 .all(|value| value.mode == first.mode)
@@ -64,7 +70,32 @@ impl Editor {
         }))
     }
 
-    pub fn set_note_mode(&mut self, mode: NoteMode) -> bool {
+    pub fn manual_pitch_selection(&self) -> [(Option<f64>, f64); 11] {
+        let notes = self.performance_notes();
+        let group = self.active_ref().and_then(|r| r.extra.get("voice"));
+        let track = self.current_track().main_ref.extra.get("voice");
+        crate::model::MANUAL_PITCH_CONTROLS.map(|control| {
+            let read = |value: &serde_json::Value| value.as_f64().filter(|v| v.is_finite());
+            let inherited = if control.supports_voice_default() {
+                [group, track].into_iter().flatten().find_map(|v| v.get(control.key).and_then(read)).unwrap_or(control.initial)
+            } else { control.initial };
+            let mut values = notes.iter().map(|n| n.attributes.get(control.key).and_then(read).unwrap_or(inherited));
+            let first = values.next();
+            (first.filter(|v| values.all(|value| value == *v)), inherited)
+        })
+    }
+
+    pub fn update_manual_pitch(&mut self, key: &'static str, value: Option<f64>) -> bool {
+        self.update_performance(PerformanceParameter::Manual(key), |note| {
+            if let Some(value) = value {
+                note.attributes.insert(key.into(), value.into());
+            } else {
+                note.attributes.remove(key);
+            }
+        })
+    }
+
+    pub fn set_note_mode(&mut self, mode: NoteMode, manual_pitch: Option<bool>) -> bool {
         if self.is_editing() {
             return false;
         }
@@ -87,6 +118,9 @@ impl Editor {
             for note in &mut group.notes {
                 if notes.contains(&note.id) {
                     note.musical_type = mode.id().into();
+                    if let Some(manual) = manual_pitch {
+                        note.extra.insert("instantMode".into(), (!manual).into());
+                    }
                 }
             }
         }
@@ -115,6 +149,7 @@ impl Editor {
         self.begin(match parameter {
             PerformanceParameter::Expression => "调整音符演绎",
             PerformanceParameter::Vibrato => "调整颤音调制",
+            PerformanceParameter::Manual(_) => "Manual",
             PerformanceParameter::RapTone => "调整说唱音调",
             PerformanceParameter::RapIntonation => "调整说唱语调",
             PerformanceParameter::ChoirOnset => "调整合唱音符开头扩散",

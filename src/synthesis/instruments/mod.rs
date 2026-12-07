@@ -2,7 +2,9 @@ mod backend;
 mod native;
 mod runtime;
 mod mixing;
+pub(crate) use mixing::DryInstrumentMix;
 mod performance;
+mod note_dynamics;
 pub use performance::transpose as tuning_transposition;
 pub fn players(reference:&crate::model::GroupRef)->Result<usize,String> {
     reference.extra.get("voice").and_then(|v|v.get("choirNumStems"))
@@ -31,9 +33,16 @@ pub fn scan_directory(root: PathBuf, accept_any_v4_signature: bool) -> Result<Ca
 }
 
 pub fn preview(
-    entry: &Entry, mut notes: Vec<serde_json::Value>, accept_any_v4_signature: bool,
+    entry: &Entry, notes: Vec<serde_json::Value>, accept_any_v4_signature: bool,
 ) -> Result<Vec<f32>,String> {
     let settings = InstrumentSettings {accept_any_v4_signature,..Default::default()};
+    preview_with_mix(entry, notes, &settings, None, None)
+}
+
+pub fn preview_with_mix(
+    entry: &Entry, mut notes: Vec<serde_json::Value>, settings: &InstrumentSettings,
+    room: Option<&str>, mic_params: Option<&serde_json::Value>,
+) -> Result<Vec<f32>,String> {
     let cancel: std::sync::Arc<std::sync::atomic::AtomicBool> = std::sync::Arc::default();
     let onsets:std::collections::BTreeSet<_>=notes.iter().filter_map(|n|n.get("start").and_then(serde_json::Value::as_i64)).collect();
     let ends:std::collections::BTreeSet<_>=notes.iter().filter_map(|n|
@@ -45,27 +54,31 @@ pub fn preview(
         object.insert("linked_before".into(),serde_json::Value::Bool(start.is_some_and(|s|ends.contains(&s))));
         object.insert("linked_after".into(),serde_json::Value::Bool(end.is_some_and(|e|onsets.contains(&e))));
     }
-    let mut source = native::prepare(&settings,entry,notes,0,1,cancel.clone(),None)?;
-    let microphones = microphones::Configuration::read(None,&entry.microphones,entry.room.as_deref())?
-        .mix(&entry.microphones);
-    let mut microphones = native::Microphones::from_path(&entry.main,&microphones,accept_any_v4_signature)?;
-    let gain = 10f32.powf(0.45000001788139343);
-    let model_gain=performance::model_gain(entry.gain_db);
-    let mut pcm = Vec::new();
-    let mut publish = |_:usize,block:Vec<f32>| {
-        pcm.extend(block);
-        Ok(())
+    let config = microphones::Configuration::read(mic_params, &entry.microphones, entry.room.as_deref())?;
+    let room = match room {
+        Some(value) if value.trim().is_empty() => return Err("Expected a room name".into()),
+        _ => room.unwrap_or(&config.room.name),
     };
-    loop {
-        let complete = source.advance(cancel.clone(),&mut |_,block| {
-            let mixed:Vec<[f32;4]> = block.chunks_exact(8).map(|v| std::array::from_fn(
-                |c|((v[c]*gain)*model_gain)+((v[4+c]*gain)*model_gain)
-            )).collect();
-            microphones.feed_mixed(&mixed,false,&cancel,&mut publish)
-        })?;
-        if complete {break;}
-    }
-    microphones.feed_mixed(&[],true,&cancel,&mut publish)?;
+    let mut microphones = native::room_stream::RoomStream::new(
+        &entry.main, &config.mix(&entry.microphones), room, settings.room_pack().as_deref(),
+        settings.accept_any_v4_signature, &[1],
+    )?;
+    let mut source = native::prepare(settings,entry,notes,0,1,cancel.clone(),None)?;
+    let gain = 10f32.powf(0.45000001788139343);
+    let model_gain = performance::model_gain(entry.gain_db);
+    let mut pcm = Vec::new();
+    let mut collect = |_,mut audio: Vec<f32>| { pcm.append(&mut audio); Ok(()) };
+    let mut mix = |_,audio: Vec<f32>| {
+        let (input,_) = audio.as_chunks::<8>();
+        let frames = input.iter().map(|channels| std::array::from_fn(|i| {
+            let primary = channels[i]*gain;
+            let aspiration = channels[4+i]*gain;
+            primary*model_gain + aspiration*model_gain
+        })).collect();
+        microphones.feed(&[frames],input.len(),false,&cancel,&mut collect)
+    };
+    while !source.advance(cancel.clone(),&mut mix)? {}
+    microphones.feed(&[Vec::new()],0,true,&cancel,&mut collect)?;
     Ok(pcm)
 }
 
@@ -106,6 +119,8 @@ pub struct Entry {
     pub explicit_vibrato: bool,
     #[serde(default)]
     pub articulations: Vec<String>,
+    #[serde(default)]
+    pub auxiliary_articulations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

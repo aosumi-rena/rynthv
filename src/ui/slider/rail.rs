@@ -119,24 +119,24 @@ pub(crate) fn rail(
     let painter = ui.painter();
     match appearance {
         Appearance::Voice => {
-            painter.hline(bounds.x_range(), y, Stroke::new(2., EDGE));
+            painter.hline(bounds.x_range(), y, Stroke::new(2., EDGE()));
             painter.line_segment(
                 [pos2(origin, y), center],
-                Stroke::new(2., if bipolar { TEXT } else { MUTED }),
+                Stroke::new(2., if bipolar { TEXT() } else { MUTED() }),
             );
-            painter.circle(center, 9.5, EDGE, Stroke::NONE);
+            painter.circle(center, 9.5, EDGE(), Stroke::NONE);
             painter.circle(
                 center,
                 8.5,
                 Color32::from_rgb(65, 63, 68),
-                Stroke::new(0.7, BUTTON_ACTIVE),
+                Stroke::new(0.7, BUTTON_ACTIVE()),
             );
-            painter.circle_filled(center, 3., TEXT);
+            painter.circle_filled(center, 3., TEXT());
         }
         Appearance::Instrument(color) => {
-            painter.hline(bounds.x_range(), y, Stroke::new(2., BUTTON));
+            painter.hline(bounds.x_range(), y, Stroke::new(2., BUTTON()));
             painter.line_segment([pos2(origin, y), center], Stroke::new(2., color));
-            painter.circle(center, 6., color, Stroke::new(0.5, EDGE));
+            painter.circle(center, 6., color, Stroke::new(0.5, EDGE()));
         }
     }
     response.on_hover_cursor(CursorIcon::PointingHand)

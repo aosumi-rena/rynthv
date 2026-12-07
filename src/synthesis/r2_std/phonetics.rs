@@ -5,6 +5,7 @@ use std::{collections::HashMap, fs, path::Path};
 type Table = HashMap<String, Vec<String>>;
 pub(super) struct Phonetics {
     japanese: bool,
+    english: Option<Box<crate::synthesis::score::LyricFrontend>>,
     direct: Table,
     kana: Table,
     small: Table,
@@ -12,7 +13,15 @@ pub(super) struct Phonetics {
     known_japanese: Option<super::japanese_dictionary::KnownWords>,
 }
 impl Phonetics {
-    pub fn open(directory: &Path, japanese: bool) -> Result<Self> {
+    pub fn open(directory: &Path, language: &str) -> Result<Self> {
+        let japanese = language == "japanese";
+        if language == "english" {
+            let frontend = crate::synthesis::score::LyricFrontend::with_format(directory, language,
+                &[language.to_owned()], crate::model::PhonemeFormat::Original)
+                .map_err(|e| Error::Text(e.to_string()))?;
+            return Ok(Self { japanese, english: Some(Box::new(frontend)), direct: Table::new(),
+                kana: Table::new(), small: Table::new(), words: Table::new(), known_japanese: None });
+        }
         if japanese {
             let direct = table(&read(directory, "japanese-romaji-dict.txt")?, false)?;
             let mut kana = table(&read(directory, "japanese-hira2romaji-dict.txt")?, false)?;
@@ -20,7 +29,7 @@ impl Phonetics {
                 kana.entry(key).or_insert(value);
             }
             Ok(Self {
-                japanese,
+                japanese, english: None,
                 direct,
                 kana,
                 small: table(&read(directory, "japanese-sute2romaji-dict.txt")?, false)?,
@@ -32,7 +41,7 @@ impl Phonetics {
             })
         } else {
             Ok(Self {
-                japanese,
+                japanese, english: None,
                 direct: table(&read(directory, "mandarin-xsampa-dict.txt")?, false)?,
                 kana: HashMap::new(),
                 small: HashMap::new(),
@@ -69,12 +78,19 @@ impl Phonetics {
             };
             decoded.push(value);
         }
-        if !self.japanese {
+        if self.english.is_some() {
+            self.contextual_english(phrase, &mut decoded, model);
+        } else if !self.japanese {
             self.contextual_mandarin(phrase, &mut decoded)?;
         }
         assign(phrase, decoded)
     }
     fn word_units(&self, value: &str) -> Result<Vec<Vec<String>>> {
+        if let Some(english) = &self.english {
+            return english.lexical_group(crate::model::Language::English, &[value], false)
+                .map(|group| group.into_iter().flatten().collect())
+                .map_err(|e| Error::Text(e.to_string()));
+        }
         let mut output = Vec::new();
         for word in value.split_whitespace() {
             if self.japanese { output.extend(self.japanese_word(word)?); }
@@ -91,6 +107,10 @@ impl Phonetics {
             return Err(Error::Text(if phone.is_empty() { "Phoneme list contains an empty entry".into() }
                 else { format!("Unknown phoneme: {phone}") }));
         }
+        if self.english.is_some() {
+            let classes = phones.iter().map(|p| model.category_name(p)).collect::<Vec<_>>();
+            return Ok(crate::synthesis::score::split_english_phones(phones, &classes));
+        }
         let mut units = vec![Vec::new()];
         let mut nucleus = false;
         for phone in phones {
@@ -101,6 +121,31 @@ impl Phonetics {
             units.last_mut().unwrap().push(phone);
         }
         Ok(units)
+    }
+    fn contextual_english(&self, phrase: &Phrase, decoded: &mut [super::lyric_assignment::Decoded], model: &UnitCostModel) {
+        use super::lyric_assignment::Decoded;
+        for (i, note) in phrase.notes.iter().enumerate() {
+            if !note.lyric.eq_ignore_ascii_case("the") || note.pronunciation.as_deref().is_some_and(|p| !p.is_empty()) {
+                continue;
+            }
+            let Some(next) = (i + 1..decoded.len()).find(|&j| !matches!(decoded[j], Decoded::Hold)) else { continue };
+            let next_note = &phrase.notes[next];
+            let Decoded::Word(units) = &decoded[next] else { continue };
+            let lexical;
+            let following = if next_note.lyric.starts_with('.') || next_note.pronunciation.as_deref().is_some_and(|p| !p.is_empty()) {
+                let word = if next_note.lyric.starts_with('.') { "a" } else { &next_note.lyric };
+                let Ok(resolved) = self.word_units(word) else { continue };
+                lexical = resolved;
+                &lexical
+            } else { units };
+            let Some(first) = following.first().and_then(|u| u.first()) else { continue };
+            let vowel = if model.category(first) <= 1 { "iy" } else { "ax" };
+            if let Decoded::Word(units) = &mut decoded[i] {
+                if let Some(last) = units.first_mut().and_then(|u| u.last_mut()) {
+                    *last = vowel.to_owned();
+                }
+            }
+        }
     }
     fn contextual_mandarin(&self, phrase: &Phrase, decoded: &mut [super::lyric_assignment::Decoded])
         -> Result<()> {

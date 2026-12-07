@@ -55,17 +55,25 @@ pub(super) fn validate_instrument_mixer(mixer:&Extra)->Result<(),String> {
     validate_mixer(&rest)
 }
 
-pub(super) fn validate_export_bypass(config: &Extra) -> Result<(), String> {
-    for (key, label) in [
-        ("bypassPan", "绕过声像"),
-        ("bypassGain", "绕过音量"),
-        ("bypassEffects", "绕过效果"),
-    ] {
-        match config.get(key) {
-            None | Some(Value::Bool(false)) => {}
-            Some(Value::Bool(true)) => return Err(format!("暂不支持导出选项“{label}”（{key}）")),
-            Some(_) => return Err(format!("导出选项 {key} 必须为布尔值")),
-        }
+#[derive(Clone, Copy, Default)]
+pub(super) struct ExportBypass {
+    pub pan: bool,
+    pub gain: bool,
+    pub effects: bool,
+}
+
+impl ExportBypass {
+    pub fn read(config: &Extra) -> Result<Self, String> {
+        let flag = |key: &str| match config.get(key) {
+            None => Ok(false),
+            Some(value) => value.as_bool().ok_or_else(|| format!("导出选项 {key} 必须为布尔值")),
+        };
+        Ok(Self { pan: flag("bypassPan")?, gain: flag("bypassGain")?, effects: flag("bypassEffects")? })
     }
-    Ok(())
+
+    pub fn apply(self, mixer: &mut Extra) {
+        if self.pan { mixer.insert("pan".into(), 0.0.into()); }
+        if self.gain { mixer.insert("gainDecibel".into(), 0.0.into()); }
+        if self.effects { mixer.remove("fxParams"); }
+    }
 }

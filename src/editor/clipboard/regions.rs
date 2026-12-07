@@ -1,7 +1,7 @@
 use crate::model::{Note, QUARTER};
 
 /// Extend selections into neighboring gaps without crossing other notes.
-pub(super) fn selected(mut notes: Vec<(Note, bool)>) -> Vec<(i64, i64)> {
+pub(in crate::editor) fn selected(mut notes: Vec<(Note, bool)>) -> Vec<(i64, i64)> {
     notes.sort_by_key(|(n, _)| n.onset);
     let midpoint = |a: i64, b: i64| ((i128::from(a) + i128::from(b)) / 2) as i64;
     let mut ranges: Vec<(i64, i64)> = Vec::new();

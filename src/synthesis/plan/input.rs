@@ -201,6 +201,11 @@ impl OwnerInput {
 
         track_options.remove("renderEnabled");
         let mut notes=group.notes.iter().map(NoteInput::from).collect::<Vec<_>>();
+        if project.extra.get("instantModeEnabled").and_then(Value::as_bool) == Some(false) {
+            for note in &mut notes {
+                note.extensions.entry("instantMode".into()).or_insert(Value::Bool(false));
+            }
+        }
         notes.sort_by_key(|note|(note.onset.0,note.id));
         Self {
             group_id: group.uuid.clone(),
@@ -328,6 +333,9 @@ fn reference_extensions(extra: &Extra) -> Extra {
 
 fn project_extensions(extra: &Extra) -> Extra {
     let mut options = synthesis_extensions(extra);
+    if options.get("instantModeEnabled").is_some_and(Value::is_boolean) {
+        options.remove("instantModeEnabled");
+    }
 
     for key in ["loopBegin", "loopEnd", "loopEnabled"] {options.remove(key);}
 

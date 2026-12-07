@@ -43,7 +43,7 @@ impl KeyboardDecoration {
         let color = if black {
             Color32::from_gray(210)
         } else {
-            Color32::from_rgb(68, 66, 72)
+            crate::ui::theme::palette::tokens().white_key_label
         };
         let right = key.rect.right() - if black { MARKER_WIDTH + 1.0 } else { 7.0 };
         let available = (right - key.rect.left() - 1.0).max(1.0);

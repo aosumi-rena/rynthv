@@ -1,8 +1,16 @@
 use super::*;
+use crate::ui::icons::{Icon,IconButton};
 
 pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
     if canvas.width() < 80.0 || canvas.height() < 48.0 { return; }
-    let size = vec2(452.0_f32.min(canvas.width()-8.0), 36.0);
+    let selection = Selection::read(app);
+    let button_width = 32.0_f32;
+    let mut width = 26.0 + 2.0 * button_width;
+    for button in BUTTONS { if selection.shown(button.name) { width += button_width; } }
+    let technique_width = |tech: &Technique| if tech.default == "Senza Sordino" {104.0} else {80.0};
+    for tech in selection.techniques() { width += technique_width(tech) + 4.0; }
+    if selection.shown("Trill") { width += 74.0; }
+    let size = vec2(width.min(canvas.width()-8.),36.);
     let travel = (canvas.size()-size-vec2(8.0,8.0)).max(Vec2::ZERO);
     let position = app.view.instrument_dock;
     let origin = canvas.min+vec2(4.0+travel.x*position[0],4.0+travel.y*position[1]);
@@ -10,7 +18,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
     Area::new(Id::new("instrument-articulation-toolbar"))
         .order(Order::Middle).movable(false).fixed_pos(origin)
         .constrain_to(canvas).show(ui.ctx(), |ui| {
-            Frame::new().fill(BUTTON).corner_radius(5).stroke(Stroke::new(1.0,BUTTON_HOVER))
+            Frame::new().fill(BUTTON()).corner_radius(5).stroke(Stroke::new(1.0,BUTTON_HOVER()))
                 .inner_margin(3).show(ui, |ui| {
                     ui.set_width(size.x-6.0);
                     ui.horizontal(|ui| {
@@ -32,24 +40,27 @@ pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
                                     crate::i18n::t("Smart Articulations")).selected(super::super::smart::chosen(app))).clicked() {
                                     super::super::smart::toggle(app);
                                 }
-                                for (name,icon,_) in ITEMS {
-                                    let response=ui.add_enabled(enabled(app,name),button(icon,label(name)).selected(chosen(app,name)));
+                                for tech in selection.techniques() { selection.technique(app,ui,tech,technique_width(tech)); }
+                                for item in BUTTONS {
+                                    let name = item.name;
+                                    if !selection.shown(name) {continue}
+                                    let response=ui.add_enabled(selection.allowed(name),button(item.icon,super::super::native_label(item.label)).selected(selection.on(name)));
                                     if matches!(name,"Staccato"|"Trill") {
                                         ui.painter().vline(response.rect.left()-1.0,
-                                            response.rect.top()..=response.rect.bottom(),Stroke::new(0.5,BORDER));
+                                            response.rect.top()..=response.rect.bottom(),Stroke::new(0.5,BORDER()));
                                     }
                                     if response.clicked() {
-                                        toggle(app,name);
+                                        selection.toggle(app,name);
                                     }
                                 }
                                 ui.visuals_mut().override_text_color=Some(color);
-                                interval(app,ui);
+                                selection.interval(app,ui);
                             }));
                         let (rect,response)=ui.allocate_exact_size(vec2(grip_width,30.0),Sense::drag());
                         ui.painter().vline(rect.left()-1.0,rect.top()+2.0..=rect.bottom()-2.0,
-                            Stroke::new(0.5,BORDER));
+                            Stroke::new(0.5,BORDER()));
                         for y in [-4.0,0.0,4.0] { for x in [-2.0,2.0] {
-                            ui.painter().rect_filled(Rect::from_center_size(rect.center()+vec2(x,y),vec2(2.5,2.5)),0,MUTED);
+                            ui.painter().rect_filled(Rect::from_center_size(rect.center()+vec2(x,y),vec2(2.5,2.5)),0,MUTED());
                         }}
                         let drag_id=Id::new("instrument-dock-drag");
                         if response.drag_started() && let Some(start)=ui.input(|i|i.pointer.press_origin()) {

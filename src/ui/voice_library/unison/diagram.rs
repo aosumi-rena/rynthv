@@ -5,7 +5,7 @@ pub(super) fn show(ui:&mut Ui,settings:&UnisonSettings,plan:&SeatingPlan,speaker
     let (rect,_)=ui.allocate_exact_size(vec2(ui.available_width(),97.0),Sense::hover());
     let painter=ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let background=Color32::from_rgb(51,49,52);
-    painter.rect(rect,4.0,background,Stroke::new(0.5,BORDER),StrokeKind::Inside);
+    painter.rect(rect,4.0,background,Stroke::new(0.5,BORDER()),StrokeKind::Inside);
 
     for row in (0..plan.rows.len()).rev() {
         let y=rect.center().y-(row as f32-(plan.rows.len()-1) as f32*0.5)*18.0;
@@ -34,7 +34,7 @@ pub(super) fn show(ui:&mut Ui,settings:&UnisonSettings,plan:&SeatingPlan,speaker
     let icon=Rect::from_min_size(rect.right_top()+vec2(-25.0,5.0),vec2(20.0,20.0));
     let response=ui.interact(icon,ui.id().with("shuffle-seating"),Sense::click());
     Image::new(include_image!("../../../../assets/icons/choir-shuffle.svg"))
-        .tint(if response.hovered(){TEXT}else{MUTED}).paint_at(ui,icon.shrink(2.0));
+        .tint(if response.hovered(){TEXT()}else{MUTED()}).paint_at(ui,icon.shrink(2.0));
     response.on_hover_ui(|ui| {
         ui.strong(crate::i18n::t("轮换成员"));
         ui.label(crate::i18n::t("点击以对合唱团成员及站位进行轮换，可创造多样的声音质感。"));

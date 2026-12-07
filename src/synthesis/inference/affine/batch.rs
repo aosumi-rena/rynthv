@@ -21,7 +21,7 @@ impl Affine {
         }
         let cancellation = execution::current();
         let macs = self.input_channels().saturating_mul(self.output_channels());
-        if frames.saturating_mul(macs) < MIN_PARALLEL_MACS {
+        if frames.saturating_mul(macs) < MIN_PARALLEL_MACS || !execution::parallel_enabled() {
             return self.execute_block(input, output, cancellation.as_ref());
         }
         let pool = parallel::pool().map_err(MatrixError::Parallel)?;

@@ -19,9 +19,9 @@ fn cards(ui: &mut Ui, labels: [(&str, &'static [u8]); 3]) -> Option<usize> {
                 r,
                 3,
                 if response.hovered() && ui.is_enabled() {
-                    BUTTON_HOVER
+                    BUTTON_HOVER()
                 } else {
-                    BORDER
+                    BORDER()
                 },
             );
             Image::from_bytes(format!("bytes://rinstx-retake-{label}.svg"), svg)
@@ -39,7 +39,7 @@ fn cards(ui: &mut Ui, labels: [(&str, &'static [u8]); 3]) -> Option<usize> {
                 Align2::CENTER_CENTER,
                 crate::i18n::t(label),
                 FontId::proportional(12.0),
-                if ui.is_enabled() { TEXT } else { MUTED },
+                if ui.is_enabled() { TEXT() } else { MUTED() },
             );
             if response.clicked() {
                 click = Some(i);
@@ -130,6 +130,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     super::section(ui, crate::i18n::t("Vibrato"), |ui| {
         super::controls::vibrato(app, ui);
     });
+    super::articulation::techniques(app, ui);
     super::section(ui, crate::i18n::t("Articulation"), |ui| {
         super::articulation::panel(app, ui);
     });

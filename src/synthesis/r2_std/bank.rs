@@ -41,24 +41,16 @@ pub(crate) struct StdBank {
     pub(super) configuration: Configuration,
 }
 
+pub(crate) const PITCH_MODELS: &[&str] = &[
+    "f0model", "f0model-g2a", "f0model-g2b", "f0model-g3", "f0model-g4",
+    "f0model-g5", "f0model-g5d", "f0model-dds", "f0model-dds2", "f0model-dds3",
+];
+
 impl StdBank {
     pub(super) fn require_shared_f0(&self) -> Result<()> {
-        for name in [
-            "f0model",
-            "f0model-g2a",
-            "f0model-g2b",
-            "f0model-g3",
-            "f0model-g4",
-            "f0model-g5",
-            "f0model-g5d",
-            "f0model-dds",
-            "f0model-dds2",
-            "f0model-dds3",
-        ] {
+        for name in PITCH_MODELS {
             if self.archive.named_optional(name.as_bytes())?.is_some() {
-                return Err(Error::Unsupported(
-                    "bank-owned F0 model route cannot be replaced by shared loose F0",
-                ));
+                return Err(Error::Unsupported("This voice uses an unsupported embedded pitch model. Select an R2 Standard voice that uses the shared pitch model."));
             }
         }
         Ok(())
@@ -112,11 +104,11 @@ impl StdBank {
             if language != "japanese" || phoneset != "romaji" {
                 return Err(Error::Unsupported("encoder-only language/phoneset"));
             }
-        } else if language != "mandarin" || phoneset != "xsampa" {
+        } else if !matches!((language.as_str(), phoneset.as_str()), ("mandarin", "xsampa") | ("english", "arpabet")) {
             return Err(Error::Unsupported("stored-unit language/phoneset"));
         }
         let models = configuration.strings("unitsynth")?;
-        if models.len() != 2 || models.iter().any(|name| name.is_empty() != encoder_only) {
+        if models.len() != 2 || models[0].is_empty() != models[1].is_empty() || (models[0].is_empty() != (encoder_only || language == "english")) {
             return Err(Error::Unsupported(
                 "directional versus encoder-only model declaration",
             ));

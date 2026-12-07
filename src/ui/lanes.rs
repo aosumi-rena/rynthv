@@ -68,7 +68,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     let Some(mut lane) = app.view.lanes.iter().chain(std::iter::once(&app.view.instrument_lanes.curve))
         .find(|l|l.id==id).cloned() else {return;};
     let rect = ui.max_rect();
-    ui.painter().rect_filled(rect, 0, PANEL);
+    ui.painter().rect_filled(rect, 0, PANEL());
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), if instrument {0.0}else{30.0}));
     let mut header_ui = child(ui, header, ("lane-header", id));
     if !instrument {header::show(app, &mut header_ui, &mut lane);}
@@ -79,7 +79,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     if canvas.height() < 5.0 {
         return;
     }
-    ui.painter().rect_filled(canvas, 0, CANVAS);
+    ui.painter().rect_filled(canvas, 0, CANVAS());
     let response = ui.interact(
         canvas,
         Id::new(("parameter-canvas", id)),
@@ -89,7 +89,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0);
     let pan=app.view_pan.drag(ui,super::view_pan::Target::Parameter(id),canvas,
         app.gesture.is_none() && app.group_gesture.is_none());
-    app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(0.0);
+    app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(app.view.piano.min_start);
     grid(
         ui,
         canvas,
@@ -103,12 +103,12 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     let (low_label, high_label) = geometry::labels(app, &lane.foreground, min, max);
     for (value, text) in [(min, low_label), (max, high_label)] {
         let y = y_for(value).clamp(canvas.top() + 10.0, canvas.bottom() - 10.0);
-        label(ui, pos2(rect.left() + 4.0, y), text, MUTED);
+        label(ui, pos2(rect.left() + 4.0, y), text, MUTED());
     }
     if lane.foreground != Parameter::Rap {ui.painter().hline(
         canvas.x_range(),
         y_for(lane.foreground.default_value()),
-        Stroke::new(0.5, GRID),
+        Stroke::new(0.5, GRID()),
     );}
     let Some(reference) = app.editor.active_ref().cloned() else {
         return;
@@ -127,7 +127,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
                 crate::ui::parameter_label(&lane.foreground)
             ),
             FontId::proportional(12.0),
-            MUTED,
+            MUTED(),
         );
         if response.clicked() {
             app.editor.begin(crate::i18n::t("开始编辑唱法曲线"));
@@ -150,7 +150,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     let group_clip = canvas;
     if lane.background == Parameter::Rap {rap::show(app,ui,&response,canvas,false);}
     for (parameter, color, editable) in [
-        (&lane.background, MUTED.gamma_multiply(0.5), false),
+        (&lane.background, MUTED().gamma_multiply(0.5), false),
         (&lane.foreground, crate::ui::theme::accent(ui), true),
     ] {
         if instrument && !editable {continue;}
@@ -226,9 +226,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         }
     }
     if let Some(reason) = unavailable {
-        ui.painter().rect_filled(Rect::from_min_size(canvas.min,vec2(canvas.width(),30.0)),0,PANEL);
+        ui.painter().rect_filled(Rect::from_min_size(canvas.min,vec2(canvas.width(),30.0)),0,PANEL());
         ui.painter().text(canvas.left_top()+vec2(8.0,15.0),Align2::LEFT_CENTER,
-            crate::i18n::t(reason),FontId::proportional(12.0),MUTED);
+            crate::i18n::t(reason),FontId::proportional(12.0),MUTED());
         response.on_hover_text(crate::i18n::t(reason));
         playhead_line(ui,canvas,&app.view.piano,app.editor.transport.position);
         return;
@@ -243,7 +243,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     }
     if lane.foreground == Parameter::Rap {
         let y=canvas.center().y+1.0;
-        ui.painter().extend(Shape::dotted_line(&[pos2(canvas.left(),y),pos2(canvas.right(),y)], MUTED, 2.5, 0.5));
+        ui.painter().extend(Shape::dotted_line(&[pos2(canvas.left(),y),pos2(canvas.right(),y)], MUTED(), 2.5, 0.5));
         rap::show(app,ui,&response,canvas,true);
         playhead_line(ui,canvas,&app.view.piano,app.editor.transport.position);
         return;

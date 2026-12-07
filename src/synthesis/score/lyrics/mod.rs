@@ -4,6 +4,8 @@ mod japanese;
 mod korean;
 mod mandarin;
 mod spanish;
+mod r1;
+pub(crate) use r1::R1Lexicon;
 mod alphabet;
 mod cache;
 mod conversion;

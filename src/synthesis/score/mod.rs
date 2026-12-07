@@ -16,6 +16,8 @@ mod types;
 mod voice_binding;
 
 pub use lyrics::LyricFrontend;
+pub(crate) use lyrics::english::split as split_english_phones;
+pub(crate) use lyrics::R1Lexicon;
 pub use owner::prepare_owner;
 pub use performance::PreparedPerformanceControls;
 pub use pitch::PreparedPitchControls;

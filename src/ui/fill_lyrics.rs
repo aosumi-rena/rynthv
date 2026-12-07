@@ -57,14 +57,14 @@ pub fn show(app: &mut App, ctx: &Context) {
                     .font(FontId::new(17.0, FontFamily::Name("SectionTitle".into()))),
             );
             ui.add_space(4.0);
-            ui.label(RichText::new(crate::i18n::t("用空格隔开字词。\n每个音符对应一个字词。")).color(MUTED));
+            ui.label(RichText::new(crate::i18n::t("用空格隔开字词。\n每个音符对应一个字词。")).color(MUTED()));
             let input_id = Id::new("fill-lyrics-text");
             if edit.focus {
                 TextEdit::store_state(ctx, input_id, Default::default());
             }
             Frame::new()
-                .fill(PANEL)
-                .stroke(Stroke::new(1.0, MUTED))
+                .fill(PANEL())
+                .stroke(Stroke::new(1.0, MUTED()))
                 .corner_radius(4)
                 .inner_margin(5)
                 .show(ui, |ui| {
@@ -103,7 +103,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let size = vec2(106.0, 34.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS));
+                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
                 submit = super::prompt::action_button(ui, confirm, size, !words.is_empty(), accent)
                     .on_hover_text(crate::ui::chrome::shortcut_text(crate::i18n::t("Ctrl+Enter 确定")))
                     .clicked();

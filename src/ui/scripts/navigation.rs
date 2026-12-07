@@ -17,8 +17,8 @@ pub(super) fn request(app:&mut App,ctx:&Context,args:&[Value])->Result<Value,Str
     let height=f64::from(rect.height());
     Ok(match method{
         "timeScale"=>json!(scale),"valueScale"=>json!(vertical),"timeRange"=>json!([left,right]),"valueRange"=>json!([top-height/vertical,top]),
-        "timeLeft"=>{viewport.start=(number()?/QUARTER as f64).max(0.);Value::Null},
-        "timeRight"=>{viewport.start=((number()?-f64::from(rect.width())/scale)/QUARTER as f64).max(0.);Value::Null},
+        "timeLeft"=>{viewport.start=(number()?/QUARTER as f64).max(viewport.min_start);Value::Null},
+        "timeRight"=>{viewport.start=((number()?-f64::from(rect.width())/scale)/QUARTER as f64).max(viewport.min_start);Value::Null},
         "setTimeScale"=>{let v=number()?*QUARTER as f64;if v<=0.{return Err("Scale must be positive".into());}viewport.beat_width=(v as f32).clamp(if piano{10.}else{2.},if piano{500.}else{100.});Value::Null},
         "valueCenter"=>{if piano{app.view.top_pitch=(number()?+height/vertical/2.-0.5)as f32;app.view.top_pitch=app.view.top_pitch.clamp(12.,127.);}Value::Null},
         "snap"=>json!(crate::model::ticks(app.view.snap_beat(number()?/QUARTER as f64))),

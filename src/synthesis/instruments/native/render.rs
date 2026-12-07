@@ -50,17 +50,21 @@ pub(super) fn prepare_member(
                  inputs: Vec<(u32, Tensor)>,
                  bound: &[u32]|
      -> Result<HashMap<u32, Tensor>> {
-        Program::new(a.clone(), id(PROGRAMS[i]), cancel.clone())?
-            .run(inputs, bound)
-            .map_err(|e| format!("Instrument stage {i}: {e}"))
+        let output = if i <= 3 {
+            super::stage_cache::run(a, id(PROGRAMS[i]), inputs, bound, cancel.clone())
+        } else {
+            Program::new(a.clone(), id(PROGRAMS[i]), cancel.clone())?.run(inputs, bound)
+        }.map_err(|e| format!("Instrument stage {i}: {e}"))?;
+        Ok(output)
     };
     let embedded=super::auxiliary::embedding(settings,entry,aux,&notes,&recs,cancel.clone())?;
     let automatic:Vec<_>=notes.iter().map(|n|n.automatic_articulations).collect();
     if automatic.iter().any(|v|*v) {
         super::rewrite::articulate(main,aux,&mut notes,&recs,&embedded,&automatic,cancel.clone())?;
     }
-    let (description,_)=super::metadata::description(main)?;
-    super::articulation::encode(&description,&mut notes)?;
+    let (description,nonce)=super::metadata::description(main)?;
+    let vocabulary = super::vocabulary::read(&description, nonce)?;
+    super::articulation::encode(&vocabulary,&mut notes)?;
     let timing_input=super::auxiliary::timing_input(&notes,&recs,&embedded)?;
     let mut timing = take(
         stage(
@@ -85,6 +89,7 @@ pub(super) fn prepare_member(
             let value=timing.get(row*timing_width);
             if !value.is_finite() || !(0.0..=1.0).contains(&value) {return fail("Invalid instrument dynamics prediction");}
             effective_controls[index].dynamic=value;
+            notes[index].dynamic=value;
         }
     }
     if protocol.explicit_vibrato() {
@@ -107,9 +112,10 @@ pub(super) fn prepare_member(
             }
         }
     }
-    let basic = score::basic(&recs, 29, &notes);
-    let pitch_encoded = take(stage(2, main, vec![(100, basic.clone())], &[])?, 110)?;
-    let latent_encoded = take(stage(3, main, vec![(300, basic)], &[])?, 310)?;
+    let pitch_encoded = take(stage(2, main,
+        vec![(100, score::main_basic(&recs, &notes, &vocabulary.pitch)?)], &[])?, 110)?;
+    let latent_encoded = take(stage(3, main,
+        vec![(300, score::main_basic(&recs, &notes, &vocabulary.latent)?)], &[])?, 310)?;
     let (pf, ps) = if protocol.explicit_vibrato() {
         super::features::pitch(&notes, &recs, &pitch_encoded, &timing, settings.trill_vibrato, players)
     } else {
@@ -146,7 +152,9 @@ pub(super) fn prepare_member(
     let physical530 = physical.remove(&530).ok_or("Physical 530")?;
     let wave_input = if super::protocol::Protocol::waveform(&wave_archive)?.explicit_vibrato() {
         let phase = super::features::phase(&pitch2, ambient);
-        let resonance = Tensor::new(vec![1, frames, 64], vec![0.; frames * 64]);
+        let resonance = super::resonance::Resonance::read(main, ambient)?;
+        if resonance.width() == 0 { return fail("Selected instrument has no resonance metadata for this waveform model"); }
+        let resonance = resonance.block(0..frames);
         Tensor::concat(&[&physical520, &resonance, &physical540, &pitch2, &physical530, &clock, &phase], 2)?
     } else {
         Tensor::concat(&[&physical520, &physical540, &pitch2, &physical530, &clock], 2)?

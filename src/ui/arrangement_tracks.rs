@@ -24,7 +24,7 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             if app.editor.selected_tracks.contains(&track.id) {
                 Color32::from_rgb(57, 55, 60)
             } else {
-                PANEL
+                PANEL()
             },
         );
         ui.painter().rect_filled(
@@ -145,7 +145,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     let missing=app.synthesis.voice_not_installed(track,reference);
     let painter = ui.painter().with_clip_rect(body.intersect(ui.clip_rect()));
     let fill = if selected {
-        colors.accent.lerp_to_gamma(CANVAS, 0.15)
+        colors.accent.lerp_to_gamma(CANVAS(), 0.15)
     } else {
         colors.note
     };
@@ -173,10 +173,10 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     }
     if missing {
         let center=pos2(clip.left()+11.0,body.bottom()-10.0);
-        super::icons::Icon::Warning.paint(ui,Rect::from_center_size(center,Vec2::splat(13.0)),TEXT);
+        super::icons::Icon::Warning.paint(ui,Rect::from_center_size(center,Vec2::splat(13.0)),TEXT());
         let db=crate::model::effective_singer_database(&track.main_ref.database,&reference.database);
         let name=db.get("name").and_then(serde_json::Value::as_str).unwrap_or("");
-        content.text(center+vec2(9.0,0.0),Align2::LEFT_CENTER,name,FontId::proportional(11.0),TEXT);
+        content.text(center+vec2(9.0,0.0),Align2::LEFT_CENTER,name,FontId::proportional(11.0),TEXT());
     }
     let editable = reference.blick_absolute_end >= 0;
     let response = ui.interact(

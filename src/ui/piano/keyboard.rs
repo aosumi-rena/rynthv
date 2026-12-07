@@ -96,6 +96,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, all: Rect, canvas: Rect) {
     layout.draw(
         ui,
         app.piano_audition.note,
+        app.synthesis.midi_notes(),
         super::scale_guide::effective(app),
         TrackColors::new(app.editor.current_track()).accent,
     );

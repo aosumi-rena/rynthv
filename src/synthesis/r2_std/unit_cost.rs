@@ -13,6 +13,10 @@ pub(super) const ZH: &[&str] = &[
     "p", "ph", "t", "th", "k", "kh", "ts\\", "ts", "tsh", "ts`", "ts`h", "x", "f", "s", "s`",
     "ts\\h", "s\\", "m", "n", "l", "z`", "w", "j", "pau", "sil",
 ];
+const CATEGORIES: &[&str] = &[
+    "vowel", "diphthong", "stop", "affricate", "fricative", "aspirate",
+    "liquid", "nasal", "semivowel", "coda", "silence",
+];
 pub(crate) struct UnitCostModel {
     members: Vec<Member>,
     ids: HashMap<String, usize>,
@@ -33,10 +37,12 @@ struct Member {
 
 impl UnitCostModel {
     pub fn open(bank: &StdBank, clf_directory: &Path) -> Result<Self> {
-        let japanese = bank.profile.encoder_only;
-        let names = if japanese { JP } else { ZH };
+        let japanese = bank.profile.language == "japanese";
+        let english = bank.profile.language == "english";
         let file = clf_directory.join(if japanese {
             "japanese-romaji-phones.txt"
+        } else if english {
+            "english-arpabet-phones.txt"
         } else {
             "mandarin-xsampa-phones.txt"
         });
@@ -49,39 +55,24 @@ impl UnitCostModel {
             .filter(|line| !line.is_empty())
             .map(|line| line.split_whitespace().collect())
             .collect();
-        let expected = if japanese { 42 } else { 59 };
+        let expected = if japanese { 42 } else if english { 48 } else { 59 };
+        let base = expected - if japanese { 1 } else { 2 };
+        let known = if japanese { Some(JP) } else if english { None } else { Some(ZH) };
         if rows.len() != expected
             || rows.iter().any(|row| row.len() != 2)
-            || rows[..names.len()]
-                .iter()
-                .zip(names)
-                .any(|(row, name)| row[0] != *name)
+            || known.is_some_and(|names| rows[..base].iter().zip(names).any(|(row, name)| row[0] != *name))
+            || rows[base - 2] != ["pau", "silence"] || rows[base - 1] != ["sil", "silence"]
             || rows[expected - 1] != ["br", "silence"]
-            || !japanese && rows[57] != ["cl", "stop"]
+            || !japanese && rows[base] != ["cl", "stop"]
         {
             return Err(Error::Unsupported("exact STD embedding phone order"));
         }
-        let ids = names
-            .iter()
-            .enumerate()
-            .map(|(i, name)| (name.to_string(), i))
-            .collect();
-        let class_names = [
-            "vowel",
-            "diphthong",
-            "stop",
-            "affricate",
-            "fricative",
-            "aspirate",
-            "liquid",
-            "nasal",
-            "semivowel",
-            "coda",
-            "silence",
-        ];
+        let ids: HashMap<_, _> = rows[..base].iter().enumerate()
+            .map(|(i, row)| (row[0].to_owned(), i)).collect();
+        if ids.len() != base { return Err(Error::Format("duplicate embedding phone")); }
         let mut categories = HashMap::new();
         for row in &rows {
-            let kind = class_names
+            let kind = CATEGORIES
                 .iter()
                 .position(|name| *name == row[1])
                 .ok_or(Error::Format("phone category"))? as u8;
@@ -104,8 +95,8 @@ impl UnitCostModel {
             let mut reader = Reader::new(bank.archive.named(&name)?);
             let mut parts = Vec::with_capacity(7);
             for (i, (rows, columns)) in [
-                (names.len(), 32),
-                (names.len(), 16),
+                (base, 32),
+                (base, 16),
                 (64, 48),
                 (32, 64),
                 (64, 48),
@@ -172,6 +163,9 @@ impl UnitCostModel {
             cache.insert(ids, Arc::clone(&features));
         }
         Ok(features)
+    }
+    pub fn category_name(&self, phone: &str) -> Option<&'static str> {
+        self.categories.get(phone).map(|&i| CATEGORIES[usize::from(i)])
     }
     pub fn category(&self, phone: &str) -> u8 {
         let phone = if self.japanese {

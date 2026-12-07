@@ -20,7 +20,7 @@ pub(super) fn render(bank:&StdBank,input:&OwnerInput,cancel:&AtomicBool,emit:&mu
         let start=note.onset.0.checked_add(input.content_offset.0).ok_or_else(||VoiceError::new("STD note onset overflows"))?;
         let end=start.checked_add(note.duration).ok_or_else(||VoiceError::new("STD note end overflows"))?;
         let midi=note.pitch.checked_add(input.pitch_offset).filter(|p|(0..=127).contains(p)).ok_or_else(||VoiceError::new("STD note pitch exceeds MIDI range"))? as u8;
-        let lyric=if !note.phonemes.trim().is_empty(){format!(".{}",note.phonemes.trim())}else if note.lyrics.trim().is_empty(){".a".into()}else{note.lyrics.clone()};
+        let lyric=if !note.phonemes.trim().is_empty(){format!(".{}",note.phonemes.trim())}else{note.lyrics.trim().to_owned()};
         notes.push(StdNote {start_seconds:input.tempo.seconds_at(GlobalBlick(start)),end_seconds:input.tempo.seconds_at(GlobalBlick(end)),midi,lyric});
         sources.push(note.id);
     }

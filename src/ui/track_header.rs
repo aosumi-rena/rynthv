@@ -36,19 +36,19 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
             Align2::LEFT_CENTER,
             &track.name,
             FontId::proportional(12.0),
-            TEXT,
+            TEXT(),
         );
     }
     source::show(app, ui, rect, text_rect, track);
     let morphing = app.synthesis.morph_pending(track.id);
     if morphing || app.synthesis.morph_error(track.id).is_some() {
         let at = pos2(text_rect.right() - 3.0, rect.top() + 17.0);
-        let (label, color) = if morphing { (crate::i18n::t("ROCOFLEX_MORPHING"), MUTED) }
+        let (label, color) = if morphing { (crate::i18n::t("ROCOFLEX_MORPHING"), MUTED()) }
         else { (crate::i18n::t("ROCOFLEX_RENDER_ERROR"), Color32::LIGHT_RED) };
         let galley = painter.layout_no_wrap(label.to_owned(), FontId::proportional(10.0), color);
         let badge = Rect::from_min_size(at - vec2(galley.size().x + 4.0, galley.size().y * 0.5), galley.size()).expand2(vec2(4.0, 1.0));
         if badge.left() > text_rect.left() + 52.0 {
-            painter.rect_filled(badge, 3, PANEL);
+            painter.rect_filled(badge, 3, PANEL());
             painter.galley(badge.min + vec2(4.0, 1.0), galley, color);
             if let Some(error) = app.synthesis.morph_error(track.id) {
                 ui.interact(badge, response.id.with("morph-error"), Sense::hover()).on_hover_text(crate::i18n::message(error));
@@ -111,7 +111,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
                 ui.painter().vline(
                     x + i as f32 * 2.0,
                     rect.top() + 45.0 - (1.0 + i as f32)..=rect.top() + 45.0,
-                    Stroke::new(1.0, MUTED.gamma_multiply(0.55)),
+                    Stroke::new(1.0, MUTED().gamma_multiply(0.55)),
                 );
             }
         }
@@ -130,9 +130,9 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
             if value {
                 crate::ui::track_color::TrackColors::new(track).accent
             } else if response.hovered() {
-                BUTTON_HOVER
+                BUTTON_HOVER()
             } else {
-                BUTTON
+                BUTTON()
             },
         );
         ui.painter().text(
@@ -140,7 +140,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
             Align2::CENTER_CENTER,
             text,
             FontId::proportional(9.0),
-            if value { CANVAS } else { TEXT },
+            if value { CANVAS() } else { TEXT() },
         );
         if response
             .on_hover_text(if field == "mute" {
@@ -178,7 +178,7 @@ fn knob(
         center,
         9.5,
         if response.hovered() {
-            BUTTON_HOVER
+            BUTTON_HOVER()
         } else {
             Color32::from_rgb(77, 75, 81)
         },
@@ -191,7 +191,7 @@ fn knob(
     let angle = (-225.0 + normalized as f32 * 270.0).to_radians();
     let end = center + vec2(angle.cos(), angle.sin()) * 8.0;
     ui.painter()
-        .line_segment([center, end], Stroke::new(1.0, MUTED));
+        .line_segment([center, end], Stroke::new(1.0, MUTED()));
     let next = if response.double_clicked() {
         reset
     } else if response.dragged() {

@@ -24,10 +24,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 .size(vec2(32.0, 30.0))
                 .icon_size(21.0)
         };
-        let transport = &mut app.editor.transport;
         if ui
             .add(button(
-                if transport.playing {
+                if app.editor.transport.playing {
                     Icon::Pause
                 } else {
                     Icon::Play
@@ -36,16 +35,23 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ))
             .clicked()
         {
-            transport.toggle();
+            app.stop_midi_recording(true);
+            app.editor.transport.toggle();
         }
         if ui
             .add(button(Icon::Stop, crate::i18n::t("停止（Ctrl+Space）")))
             .on_hover_text(crate::ui::chrome::shortcut_text("Ctrl+Space"))
             .clicked()
         {
-            transport.stop();
+            app.stop_midi_recording(true);
+            app.editor.transport.stop();
         }
-        ui.add_enabled(false, button(Icon::Record, crate::i18n::t("录制（尚未接入）")));
+        let record = button(Icon::Record, crate::i18n::t("Record MIDI (R)"))
+            .selected(app.recording.active());
+        if ui.add_enabled(app.can_toggle_midi_recording(), record).clicked() {
+            app.toggle_midi_recording();
+        }
+        let transport = &mut app.editor.transport;
         if ui.add(button(Icon::Rewind, crate::i18n::t("跳到开头"))).clicked() {
             transport.position = 0;
         }
@@ -56,7 +62,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             .add(
                 button(Icon::Loop, crate::i18n::t("显示循环标记 / 循环播放"))
                     .selected(transport.looping)
-                    .background(BACKGROUND),
+                    .background(BACKGROUND()),
             )
             .clicked()
         {
@@ -141,7 +147,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 }
 fn display(ui: &mut Ui, text: &str, width: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
-    ui.painter().rect_filled(rect, 3, PANEL);
+    ui.painter().rect_filled(rect, 3, PANEL());
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,

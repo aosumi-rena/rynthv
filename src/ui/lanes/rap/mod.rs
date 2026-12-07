@@ -105,11 +105,11 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, canvas: Rect, fo
         .with_clip_rect(canvas.intersect(ui.clip_rect()));
     for cell in &cells {
         let color = if !foreground {
-            MUTED.gamma_multiply(0.45)
+            MUTED().gamma_multiply(0.45)
         } else if cell.explicit {
             crate::ui::theme::accent(ui)
         } else {
-            MUTED
+            MUTED()
         };
         let points: Vec<_> = (0..=32).map(|i| cell.point(i as f32 / 32.0)).collect();
         if cell.explicit && foreground {

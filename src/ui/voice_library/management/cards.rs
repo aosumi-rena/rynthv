@@ -97,7 +97,7 @@ fn version(
     let galley = ui.painter().layout_no_wrap(
         entry.localized_vendor().to_owned(),
         FontId::proportional(12.0),
-        MUTED,
+        MUTED(),
     );
     let vendor_width = galley.size().x.min(text_width);
     ui.painter()
@@ -105,7 +105,7 @@ fn version(
             Rect::from_min_size(rect.min, vec2(vendor_width, rect.height()))
                 .intersect(ui.clip_rect()),
         )
-        .galley(rect.min + vec2(0.0, 3.0), galley, MUTED);
+        .galley(rect.min + vec2(0.0, 3.0), galley, MUTED());
     let mut revision = entry.revision;
     let mut controls = child(
         ui,
@@ -114,8 +114,8 @@ fn version(
     );
     controls.spacing_mut().interact_size.y = 22.0;
     controls.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(10);
-    controls.visuals_mut().widgets.inactive.bg_fill = BUTTON;
-    controls.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON;
+    controls.visuals_mut().widgets.inactive.bg_fill = BUTTON();
+    controls.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON();
     ComboBox::from_id_salt("version")
         .width(64.0)
         .selected_text(format!("v{}", revision))
@@ -160,7 +160,7 @@ fn tags_row(ui: &Ui, entry: &VoiceCatalogEntry, rect: Rect) {
     let mut x = rect.left();
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     for value in values {
-        let galley = painter.layout_no_wrap(value.to_owned(), FontId::proportional(11.0), TEXT);
+        let galley = painter.layout_no_wrap(value.to_owned(), FontId::proportional(11.0), TEXT());
         let width = galley.size().x + 18.0;
         if x + width > rect.right() {
             break;
@@ -170,7 +170,7 @@ fn tags_row(ui: &Ui, entry: &VoiceCatalogEntry, rect: Rect) {
         painter.galley(
             badge.left_center() + vec2(9.0, -galley.size().y / 2.0),
             galley,
-            TEXT,
+            TEXT(),
         );
         x = badge.right() + 6.0;
     }
@@ -195,18 +195,18 @@ fn badge(ui: &Ui, app: &App, entry: &VoiceCatalogEntry, current: bool, rect: Rec
                 ACCENT,
                 true,
             ),
-            VoiceState::Loading => (crate::i18n::t("正在加载"), MUTED, false),
+            VoiceState::Loading => (crate::i18n::t("正在加载"), MUTED(), false),
             VoiceState::Failed(_) => (
                 crate::i18n::t("加载失败"),
                 Color32::from_rgb(218, 142, 126),
                 false,
             ),
-            VoiceState::Unloaded => (crate::i18n::t("未加载"), MUTED, false),
+            VoiceState::Unloaded => (crate::i18n::t("未加载"), MUTED(), false),
         }
     } else if entry.availability.is_loadable() {
-        (crate::i18n::t("可加载"), MUTED, false)
+        (crate::i18n::t("可加载"), MUTED(), false)
     } else {
-        (crate::i18n::t("不可用"), MUTED, false)
+        (crate::i18n::t("不可用"), MUTED(), false)
     };
     let point = if left {
         rect.left_center() + vec2(if check { 19.0 } else { 0.0 }, 0.0)

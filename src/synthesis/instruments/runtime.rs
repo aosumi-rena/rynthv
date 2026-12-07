@@ -403,11 +403,16 @@ impl Instruments {
                 };
                 let onsets:std::collections::BTreeSet<_>=group.notes.iter().filter(|n|!n.muted()).map(|n|n.onset).collect();
                 let ends:std::collections::BTreeSet<_>=group.notes.iter().filter(|n|!n.muted()).map(|n|n.onset+n.duration).collect();
+                let mut curve_error = None;
                 let mut notes:Vec<_>=group.notes.iter().filter(|n|!n.muted()).filter_map(|n|{
                     let onset=n.onset+reference.blick_offset;let end=onset+n.duration;
                     if end<=reference.blick_absolute_begin||onset>=reference.visible_end(){return None}
                     let start=(project.time.seconds_at(onset)*200.0).round() as i64;
                     let length=(project.time.seconds_at(end)*200.0).round() as i64-start;
+                    let dynamics_curve = match super::note_dynamics::frames(n, length.max(1) as usize) {
+                        Ok(curve) => curve,
+                        Err(error) => { curve_error = Some(error); return None; }
+                    };
                     let takes=n.extra.get("takes");let active=takes.and_then(|v|v.get("activeTakeId")).and_then(Value::as_u64).unwrap_or(0);
                     let take=takes.and_then(|v|v.get("takes")).and_then(Value::as_array).and_then(|a|a.iter().find(|t|t.get("id").and_then(Value::as_u64)==Some(active)));
                     Some(json!({
@@ -418,6 +423,7 @@ impl Instruments {
                         "time_dispersion":n.attributes.get("cTimeDispersion").cloned().unwrap_or(json!(1.0)),
                         "pitch_dispersion":n.attributes.get("cPitchDispersion").cloned().unwrap_or(json!(0.0)),
                         "dynamic":n.attributes.get("dynamic").cloned().unwrap_or(json!(0.5)),
+                        "dynamics_curve":dynamics_curve,
                         "automatic_dynamics":!n.attributes.get("dynamic").is_some_and(Value::is_number),
                         "automatic_articulations":n.attributes.get("articulationsFixed").and_then(Value::as_bool)==Some(false),
                         "direction":reference.extra.get("voice").and_then(|v|v.get("performanceDirection")).cloned().unwrap_or(json!("")),
@@ -432,6 +438,12 @@ impl Instruments {
                         "timbre_seed":take.and_then(|t|t.get("seedTimbre")).and_then(Value::as_u64).unwrap_or(0)
                     }))
                 }).collect();
+                if let Some(error) = curve_error {
+                    retain.insert(id); self.outputs.remove(&id); self.pending.remove(&id);
+                    self.hashes.remove(&id); self.requests.remove(&id);
+                    if self.job.as_ref().is_some_and(|j|j.reference==id) { self.job=None; }
+                    self.errors.insert(id,error); continue;
+                }
                 notes.sort_by_key(|n| n["start"].as_i64().unwrap_or(0));
                 if notes.is_empty() {
                     continue;

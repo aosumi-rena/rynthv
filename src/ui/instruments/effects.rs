@@ -34,7 +34,7 @@ fn knobs(ui:&mut Ui,value:&mut Value,items:&[(&str,&str,Scale)],disabled:Option<
     }});
 }
 fn section(ui:&mut Ui,key:&str,label:&str,value:&mut Value,content:impl FnOnce(&mut Ui,&mut Value)) {
-    ui.painter().hline(ui.available_rect_before_wrap().x_range(),ui.next_widget_position().y,Stroke::new(1.0,EDGE));
+    ui.painter().hline(ui.available_rect_before_wrap().x_range(),ui.next_widget_position().y,Stroke::new(1.0,EDGE()));
     Frame::new().inner_margin(16).show(ui,|ui| {
         ui.set_width(ui.available_width());ui.spacing_mut().item_spacing.y=10.0;
         let mut enabled=value.get("enabled").and_then(Value::as_bool).unwrap_or(false);
@@ -46,10 +46,10 @@ fn section(ui:&mut Ui,key:&str,label:&str,value:&mut Value,content:impl FnOnce(&
                     let (rect,response)=ui.allocate_exact_size(vec2(28.0,20.0),Sense::click());
                     if response.clicked(){enabled=!enabled;}
                     let rail=Rect::from_center_size(rect.center(),vec2(24.0,8.0));
-                    ui.painter().rect_filled(rail,4,if enabled{MUTED}else{EDGE});
+                    ui.painter().rect_filled(rail,4,if enabled{MUTED()}else{EDGE()});
                     let center=pos2(if enabled{rail.right()-3.0}else{rail.left()+3.0},rail.center().y);
-                    ui.painter().circle(center,8.0,BUTTON,Stroke::new(1.0,BORDER));
-                    ui.painter().circle_filled(center,3.0,if enabled{TEXT}else{MUTED});
+                    ui.painter().circle(center,8.0,BUTTON(),Stroke::new(1.0,BORDER()));
+                    ui.painter().circle_filled(center,3.0,if enabled{TEXT()}else{MUTED()});
                     response.widget_info(||WidgetInfo::selected(WidgetType::Checkbox,ui.is_enabled(),enabled,crate::i18n::t(label)));
                 });
             }).body_unindented(|ui|{ui.add_enabled_ui(enabled,|ui|content(ui,value));});

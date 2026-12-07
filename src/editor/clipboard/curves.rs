@@ -59,7 +59,7 @@ pub(super) fn paste(
     Ok(count)
 }
 
-pub(super) fn shift_control(
+pub(in crate::editor) fn shift_control(
     control: &mut PitchControl,
     delta: i64,
     pitch_offset: i32,

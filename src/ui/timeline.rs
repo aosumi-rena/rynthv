@@ -37,10 +37,10 @@ pub fn beat_at(rect: Rect, view: &Viewport, x: f32) -> f64 {
 
 pub fn reveal(view:&mut Viewport,width:f32,position:i64) {
     let visible=f64::from(width.max(1.0))/f64::from(view.beat_width);
-    let beat=beats(position).max(0.0);
+    let beat=beats(position).max(view.min_start);
 
     if beat<view.start {view.start=beat;}
-    else if beat>view.start+visible {view.start=(beat-visible).max(0.0);}
+    else if beat>view.start+visible {view.start=(beat-visible).max(view.min_start);}
 }
 
 pub fn follow_playhead(ui: &Ui, rect: Rect, view: &mut Viewport, position: i64, playing: bool) {
@@ -61,11 +61,11 @@ pub fn follow_playhead(ui: &Ui, rect: Rect, view: &mut Viewport, position: i64, 
         return;
     }
     let visible = f64::from(rect.width() - 8.0) / f64::from(view.beat_width);
-    let position = beats(position).max(0.0);
+    let position = beats(position).max(view.min_start);
     let relative = position - view.start;
     if relative < 0.0 || relative >= visible {
 
-        view.start = (view.start + (relative / visible).floor() * visible).max(0.0);
+        view.start = (view.start + (relative / visible).floor() * visible).max(view.min_start);
     }
 }
 
@@ -79,9 +79,9 @@ pub fn scroll(ui: &Ui, response: &Response, rect: Rect, view: &mut Viewport, zoo
         let x = pointer.map_or(rect.center().x, |p| p.x);
         let anchor = beat_at(rect, view, x);
         view.beat_width = (view.beat_width * (delta.y * 0.002).exp()).clamp(*zoom.start(), *zoom.end());
-        view.start = (anchor - (x - rect.left()) as f64 / view.beat_width as f64).max(0.0);
+        view.start = (anchor - (x - rect.left()) as f64 / view.beat_width as f64).max(view.min_start);
     } else if modifiers.shift || delta.x != 0.0 {
-        view.start = (view.start - (delta.x + delta.y) as f64 / view.beat_width as f64).max(0.0);
+        view.start = (view.start - (delta.x + delta.y) as f64 / view.beat_width as f64).max(view.min_start);
     } else {
         return delta.y;
     }

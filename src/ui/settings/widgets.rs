@@ -1,4 +1,4 @@
-use super::DIVIDER;
+use crate::ui::theme::palette::tokens;
 use crate::ui::{child, theme::*};
 use eframe::egui::*;
 
@@ -25,7 +25,7 @@ pub(super) fn row(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
     let mut title = child(ui, label_rect, ui.id().with((label, "label")));
     title.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.add(
-            Label::new(RichText::new(label).color(TEXT))
+            Label::new(RichText::new(label).color(TEXT()))
                 .selectable(false)
                 .wrap(),
         );
@@ -55,7 +55,7 @@ pub(super) fn section(ui: &mut Ui, title: &str) {
         ui.label(RichText::new(title).font(section_title_font()));
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
         ui.painter()
-            .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, DIVIDER));
+            .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, tokens().divider));
     });
     ui.add_space(5.0);
 }
@@ -63,12 +63,12 @@ pub(super) fn section(ui: &mut Ui, title: &str) {
 pub(super) fn speaker(ui: &Ui, rect: Rect) {
     let r = Rect::from_center_size(rect.center(), vec2(10.0, 16.0));
     ui.painter()
-        .rect_stroke(r, 2, Stroke::new(1.0, MUTED), StrokeKind::Inside);
+        .rect_stroke(r, 2, Stroke::new(1.0, MUTED()), StrokeKind::Inside);
     for (offset, radius) in [(-4.0, 1.5), (3.0, 2.5)] {
         ui.painter().circle_stroke(
             r.center() + vec2(0.0, offset),
             radius,
-            Stroke::new(1.0, MUTED),
+            Stroke::new(1.0, MUTED()),
         );
     }
 }
@@ -76,18 +76,18 @@ pub(super) fn speaker(ui: &Ui, rect: Rect) {
 pub(super) fn keyboard(ui: &Ui, rect: Rect) {
     let r = Rect::from_center_size(rect.center(), vec2(18.0, 11.0));
     ui.painter()
-        .rect_stroke(r, 1, Stroke::new(1.0, MUTED), StrokeKind::Inside);
+        .rect_stroke(r, 1, Stroke::new(1.0, MUTED()), StrokeKind::Inside);
     for y in 0..2 {
         for x in 0..5 {
             ui.painter().circle_filled(
                 r.min + vec2(3.0 + x as f32 * 3.0, 3.0 + y as f32 * 2.5),
                 0.6,
-                MUTED,
+                MUTED(),
             );
         }
     }
     ui.painter().line_segment(
         [r.center() + vec2(-3.0, 3.0), r.center() + vec2(3.0, 3.0)],
-        Stroke::new(1.0, MUTED),
+        Stroke::new(1.0, MUTED()),
     );
 }

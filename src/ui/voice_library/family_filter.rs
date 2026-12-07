@@ -59,7 +59,7 @@ impl FamilyFilter {
 }
 
 fn toggle(ui: &mut Ui, label: &str, selected: bool) -> Response {
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(11.0), TEXT);
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(11.0), TEXT());
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 12.0, 24.0), Sense::click());
     let accent = ui.visuals().selection.stroke.color;
     let stroke = if selected {
@@ -68,7 +68,7 @@ fn toggle(ui: &mut Ui, label: &str, selected: bool) -> Response {
         Stroke::NONE
     };
     ui.painter().rect_stroke(rect.shrink(0.5), 4, stroke, StrokeKind::Inside);
-    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, TEXT);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, TEXT());
     response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), selected, label));
     response.on_hover_cursor(CursorIcon::Default)
 }

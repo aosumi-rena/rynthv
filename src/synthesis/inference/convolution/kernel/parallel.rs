@@ -12,7 +12,9 @@ pub(super) fn for_frames(
     execute: impl Fn(usize, &mut [f32]) -> Result<(), ConvolutionError> + Send + Sync,
 ) -> Result<(), ConvolutionError> {
     let frames = output.len() / channels;
-    if frames < 8 || frames.saturating_mul(macs_per_frame) < MIN_PARALLEL_MACS {
+    if frames < 8 || frames.saturating_mul(macs_per_frame) < MIN_PARALLEL_MACS
+        || !crate::synthesis::execution::parallel_enabled()
+    {
         return execute(0, output);
     }
     let pool = pool().map_err(ConvolutionError::Parallel)?;
