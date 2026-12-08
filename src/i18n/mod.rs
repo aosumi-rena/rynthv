@@ -34,7 +34,7 @@ pub fn set_language(value:Language) {LANGUAGE.store(value as usize,Ordering::Rel
 pub fn language()->Language {Language::ALL[LANGUAGE.load(Ordering::Relaxed)]}
 pub fn t(text:&str)->&str {
     let data=catalogue();let key=data.keys.get(text).map_or(text,String::as_str);
-    if let Some(value)=data.locales.get(language().key()).and_then(|m|m.get(key)) {return value;}
+    if let Some(value)=data.locales.get(language().key()).and_then(|m|m.get(key).or_else(||m.get(text))) {return value;}
     if language()==Language::SimplifiedChinese && data.keys.contains_key(text) {return text;}
     key
 }

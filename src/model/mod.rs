@@ -51,5 +51,7 @@ pub(crate) mod shared_json {
         Value::deserialize(reader).map(Arc::new)
     }
 }
+mod advanced_note;
+pub use advanced_note::advanced_note_options;
 mod singer;
 pub use singer::{singer_database,effective_singer_database};

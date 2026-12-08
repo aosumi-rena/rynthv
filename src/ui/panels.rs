@@ -1,5 +1,6 @@
 pub(crate) mod controls;
 mod dictionary;
+pub(crate) use dictionary::advanced_reading;
 mod note;
 mod render;
 pub(crate) use note::end_performance_frame;

@@ -1,10 +1,13 @@
 use super::controls::*;
+use crate::ui::language_picker::{self,Choice};
 use crate::{
     app::App,
     model::{Language, dictionary_name},
     ui::theme::*,
 };
 use eframe::egui::*;
+mod advanced;
+pub(crate) use advanced::show as advanced_reading;
 
 #[derive(Clone)]
 struct State {
@@ -14,6 +17,7 @@ struct State {
     phones: String,
     xsampa: bool,
     new_name: String,
+    new_target: Choice,
     language: Language,
     error: Option<String>,
 }
@@ -26,6 +30,7 @@ impl Default for State {
             phones: String::new(),
             xsampa: false,
             new_name: String::new(),
+            new_target: Choice::Inherit,
             language: Language::Mandarin,
             error: None,
         }
@@ -33,6 +38,49 @@ impl Default for State {
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
+    let track = app.editor.current_track();
+    let reference = app.editor.active_ref().unwrap_or(&track.main_ref);
+    let model = crate::model::reference_advanced_language(track,reference).map(str::to_owned);
+    let native = crate::ui::phoneme_candidates::inherited_language(app);
+    let variety = model.as_deref().and_then(|id| app.synthesis.library.dictionary_model(id)).map(|r|r.variety.clone());
+    let matching_dictionary = model.as_deref().is_none_or(|id|app.editor.project.dictionaries.values().any(|d|d.matches_target(id,variety.as_deref().unwrap_or(id))));
+    let selection_matches = app.editor.selected.is_empty() || app.editor.notes().iter()
+        .filter(|note|app.editor.selected.contains(&note.id))
+        .filter_map(|note|app.editor.project.note_advanced_language(track,reference,note))
+        .all(|id| Some(id)==model.as_deref() || variety.as_deref().is_some_and(|v|
+            app.synthesis.library.dictionary_model(id).is_some_and(|m|m.variety==v)));
+    let enabled = matching_dictionary && selection_matches;
+    let scope = (app.editor.instance,reference.id,model.as_deref(),native,enabled);
+    ui.push_id(scope,|ui|ui.add_enabled_ui(enabled, |ui| ordinary(app, ui, viewport_height, model.as_deref(),variety.as_deref(), native)));
+}
+
+fn new_target(app:&App,ui:&mut Ui,state:&mut State,model:Option<&str>)->Option<(Language,Option<String>)> {
+    let config = app.voice_inventory().and_then(|voice|voice.configuration.as_ref());
+    let languages = config.map_or_else(||Language::ALL.to_vec(), |c|
+        c.supported_languages.iter().filter_map(|s|Language::parse(s)).collect());
+    let inherited = model.map(|id|Choice::Model(id.into())).unwrap_or_else(||
+        Choice::Native(crate::ui::phoneme_candidates::inherited_language(app).unwrap_or(state.language).id().into()));
+    language_picker::show(ui,app,"dictionary-target",&mut state.new_target,false,
+        &crate::lformat!("{} (默认)", inherited.label(app,"")),true,config.map(|c|c.family),&languages);
+    let target = match &state.new_target { Choice::Inherit=>&inherited, selected=>selected };
+    match target {
+        Choice::Native(id) => Language::parse(id).filter(|l|languages.contains(l)).map(|lang|(lang,None)),
+        Choice::Model(id) => {
+            let model = app.synthesis.library.dictionary_model(id)?;
+            let family = config?.family;
+            if !model.supports(family,&languages) { return None; }
+            let donors:Vec<_> = languages.iter().copied()
+                .map(|l|(l,crate::i18n::t(l.label()))).collect();
+            if !donors.iter().any(|(l,_)|*l==state.language) { state.language = donors.first()?.0; }
+            ui.weak(crate::i18n::t("Phoneset"));
+            combo(ui,"dictionary-phoneset",&mut state.language,&donors);
+            Some((state.language,Some(model.variety.clone())))
+        },
+        Choice::Inherit => None,
+    }
+}
+
+fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,variety:Option<&str>,native:Option<Language>) {
     let content_top = ui.next_widget_position().y;
     let id = ui.make_persistent_id("dictionary-state");
     let mut state = ui
@@ -47,7 +95,15 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         .and_then(serde_json::Value::as_str)
         .unwrap_or("")
         .to_owned();
-    let name = dictionary_name(track, target).to_owned();
+    let active = ui.is_enabled();
+    let applies = |d:&crate::model::PronunciationDictionary| active && match model {
+        Some(id) => d.matches_target(id,variety.unwrap_or(id)),
+        None => d.target_model().is_none() && native.is_none_or(|lang|d.language == lang),
+    };
+    let matches = |name:&str| app.editor.project.dictionaries.get(name).is_some_and(applies);
+    let name = dictionary_name(track, target);
+    let mismatch = !name.is_empty() && !matches(name);
+    let name = if matches(name) { name.to_owned() } else { String::new() };
     if state.target!=target_id && let Some(language)=crate::ui::phoneme_candidates::inherited_language(app) {
         state.language=language;
     }
@@ -64,7 +120,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         let mut selected = original.clone();
         ComboBox::from_id_salt("dictionary-select")
             .width(ui.available_width())
-            .selected_text(if original.is_empty() {
+            .selected_text(if mismatch || !ui.is_enabled() {
+                ""
+            } else if original.is_empty() {
                 crate::i18n::t("（继承音轨默认值）")
             } else {
                 &original
@@ -72,6 +130,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut selected, String::new(), crate::i18n::t("（继承音轨默认值）"));
                 for (name, dictionary) in &app.editor.project.dictionaries {
+                    if !applies(dictionary) { continue; }
                     ui.selectable_value(&mut selected, name.clone(), name)
                         .on_hover_text(crate::i18n::t(dictionary.language.label()));
                 }
@@ -89,17 +148,17 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                     ui.spacing_mut().item_spacing.y = 10.0;
                     ui.label(crate::i18n::t("新建发音词典"));
                     field(ui, &mut state.new_name);
-                    let options: Vec<_> =
-                        Language::ALL.into_iter().map(|l| (l, crate::i18n::t(l.label()))).collect();
-                    combo(ui, "dictionary-language", &mut state.language, &options);
-                    if ui.button(crate::i18n::t("创建")).clicked() {
+                    let selection = new_target(app,ui,&mut state,model);
+                    if ui.add_enabled(selection.is_some() && !state.new_name.trim().is_empty(),Button::new(crate::i18n::t("创建"))).clicked()
+                        && let Some((alphabet,target)) = selection {
                         app.commit_lyric();
                         match app
                             .editor
-                            .create_dictionary(&state.new_name, state.language)
+                            .create_target_dictionary(&state.new_name, alphabet, target.as_deref())
                         {
                             Ok(()) => {
                                 state.new_name.clear();
+                                state.new_target=Choice::Inherit;
                                 state.error = None;
                                 ui.close();
                             }
@@ -128,20 +187,20 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         Stroke::new(1.0, EDGE()),
     );
     padded(ui, |ui| {
-        let dictionary = app.editor.project.dictionaries.get(&name).cloned();
-        ui.add_enabled_ui(dictionary.is_some(), |ui| {
+        let language = app.editor.project.dictionaries.get(&name).map(|d|d.language);
+        ui.add_enabled_ui(language.is_some(), |ui| {
             ui.weak(crate::i18n::t("字词"));
             field(ui, &mut state.word);
             ui.weak(crate::i18n::t("音素"));
             field(ui, &mut state.phones);
-            let enabled=crate::ui::phoneme_candidates::xsampa_enabled(app);
+            let enabled=ui.is_enabled() && crate::ui::phoneme_candidates::xsampa_enabled(app);
             let mut xsampa=enabled && state.xsampa;
             if ui.add_enabled(enabled,Checkbox::new(&mut xsampa,crate::i18n::t("Use X-SAMPA phonemes"))).changed()
-                && let Some(dict)=dictionary.as_ref()
+                && let Some(language)=language
                 && let Ok(catalog)=crate::ui::phoneme_candidates::catalog(app,ui.ctx()) {
                 state.xsampa=xsampa;
                 state.phones=state.phones.split_whitespace().map(|token|
-                    catalog.convert(dict.language,token,state.xsampa).unwrap_or_else(|_|token.to_owned()))
+                    catalog.convert(language,token,state.xsampa).unwrap_or_else(|_|token.to_owned()))
                     .collect::<Vec<_>>().join(" ");
             }
             pair(ui, |ui, width| {
@@ -158,8 +217,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                         .set_dictionary_entry(&name, &state.word, Some(&state.phones),state.xsampa)
                         .err();
                 }
-                let exists = dictionary
-                    .as_ref()
+                let exists = app.editor.project.dictionaries.get(&name)
                     .is_some_and(|dict| dict.entries.contains_key(state.word.trim()));
                 if ui
                     .add_enabled(exists, Button::new(crate::i18n::t("移除")).min_size(vec2(width, 28.0)))

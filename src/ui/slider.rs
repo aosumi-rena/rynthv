@@ -142,13 +142,14 @@ impl<'a> Slider<'a> {
         let mut change = None;
         if ui.is_enabled() && !cancel {
             if response.dragged() {
+                let frame = ui.ctx().cumulative_frame_nr();
                 ui.ctx().data_mut(|d| {
                     d.insert_temp(
                         self.id.with("drag"),
                         Drag {
                             source: self.source.to_bits(),
                             value,
-                            frame: ui.ctx().cumulative_frame_nr(),
+                            frame,
                         },
                     )
                 });

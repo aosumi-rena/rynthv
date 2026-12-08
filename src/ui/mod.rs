@@ -15,6 +15,7 @@ pub mod icons;
 pub mod instrumental;
 pub mod instruments;
 mod lane_tabs;
+mod language_picker;
 mod graph_surface;
 mod graph_points;
 mod knob;

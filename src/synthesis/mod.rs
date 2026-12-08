@@ -8,6 +8,7 @@ pub mod instrumental;
 mod mixing_options;
 pub mod plan;
 pub mod parameters;
+pub mod advanced_dictionary;
 pub mod phone_conversion;
 #[cfg(feature = "synth-profile")]
 pub mod profiling;

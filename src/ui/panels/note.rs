@@ -3,6 +3,7 @@ mod retake_buttons;
 mod retakes;
 mod blend;
 use super::controls::*;
+use crate::ui::language_picker::{self, Choice};
 use crate::{
     app::App,
     model::{Language, Note, database_language},
@@ -67,44 +68,43 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
         let language = database_language(&track.database, native).ok()?;
         database_language(&app.editor.active_ref().unwrap_or(track).database, language).ok()
     });
-    let override_value = |note: &Note| {
-        note.attributes
-            .get("languageOverride")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("")
-            .to_owned()
-    };
+    let family = config.map(|config| config.family);
+    let track = app.editor.current_track();
+    let inherited_model = crate::model::reference_advanced_language(track, app.editor.active_ref().unwrap_or(&track.main_ref))
+        .map(str::to_owned);
+    let override_value = |note: &Note| Choice::read(
+        note.attributes.get("languageOverride").and_then(serde_json::Value::as_str),
+        note.attributes.get("advancedDictionary").and_then(serde_json::Value::as_str),
+    );
     let original = notes.first().map(override_value).unwrap_or_default();
     let mixed = notes.iter().any(|n| override_value(n) != original);
     let mut selected = original.clone();
-    let default_label = inherited.map_or_else(
-        || crate::i18n::t("继承歌声语言").into(),
-        |lang| crate::lformat!("{}（继承歌声）", crate::i18n::t(lang.label())),
-    );
-    let label = if mixed {
-        crate::i18n::t("多个值").into()
-    } else if selected.is_empty() {
-        default_label.clone()
+    let default_label = if let Some(id) = &inherited_model {
+        crate::lformat!("{}（继承歌声）", Choice::Model(id.clone()).label(app, ""))
     } else {
-        Language::parse(&selected).map_or_else(|| selected.clone(), |lang| crate::i18n::t(lang.label()).into())
+        inherited.map_or_else(
+            || crate::i18n::t("继承歌声语言").into(),
+            |lang| crate::lformat!("{}（继承歌声）", crate::i18n::t(lang.label())),
+        )
     };
-    let mut clicked = false;
-    ComboBox::from_id_salt("note-language")
-        .width(ui.available_width())
-        .selected_text(label)
-        .show_ui(ui, |ui| {
-            clicked |= ui
-                .selectable_value(&mut selected, String::new(), default_label)
-                .clicked();
-            for language in languages {
-                clicked |= ui
-                    .selectable_value(&mut selected, language.id().to_owned(), crate::i18n::t(language.label()))
-                    .clicked();
-            }
-        });
+    let clicked = language_picker::show(ui, app, "note-language", &mut selected, mixed, &default_label, true, family, &languages);
     if clicked && (mixed || selected != original) {
         app.commit_lyric();
-        app.editor.set_note_language(Language::parse(&selected));
+        match &selected {
+            Choice::Model(id) => app.editor.set_note_advanced_language(id),
+            Choice::Native(id) => app.editor.set_note_language(Language::parse(id)),
+            Choice::Inherit => app.editor.set_note_language(None),
+        }
+    }
+    if !mixed || clicked {
+        let model = match &selected {
+            Choice::Model(id) => Some(id.as_str()),
+            Choice::Inherit => inherited_model.as_deref(),
+            _ => None,
+        };
+        if let Some(id) = model {
+            super::advanced_reading(app, ui, id);
+        }
     }
 }
 

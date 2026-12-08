@@ -33,6 +33,10 @@ impl LyricFrontend {
                 continue;
             }
             for phone in 0..notes[index].phones.len() {
+                if notes[index].phones[phone].dictionary.is_some() {
+                    self.convert_score_run(notes,&mut pending,&mut language,tree)?;
+                    continue;
+                }
                 let current=notes[index].phones[phone].language.clone();
                 if language.as_ref().is_some_and(|previous|previous!=&current) {
                     self.convert_score_run(notes,&mut pending,&mut language,tree)?;

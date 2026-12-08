@@ -62,7 +62,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 let Some(source) = phone.source else { continue; };
                 let Some(note) = notes.get(&source.note_id) else { continue; };
                 let Some(original) = originals.get(&source.note_id)
-                    .filter(|original| crate::ui::phoneme_alphabet::matches(note, original))
+                    .filter(|original| crate::ui::phoneme_alphabet::matches(app,reference,note,original,&input.voice))
                 else { continue; };
                 let start = input.tempo.position_at(phone.start_seconds).0;
                 let end = input.tempo.position_at(phone.end_seconds).0;
@@ -82,7 +82,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 }
                 let mut phone = phone.clone();
                 match crate::ui::phoneme_alphabet::label(app, reference, note, original,
-                    input.voice.dictionary.as_ref(), &phone.token) {
+                    input.voice.dictionary.as_ref(), &phone) {
                     Ok(value) => phone.token = value,
                     Err(error) => phone.error = Some(Arc::from(error)),
                 }

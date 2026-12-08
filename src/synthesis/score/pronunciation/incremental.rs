@@ -18,10 +18,11 @@ pub(super) fn resolve(notes:&[&NoteInput],inherited:Language,input:&OwnerInput,f
     tree:&PreparedTree,family:VoiceFamily)->Result<Vec<ResolvedNote>> {
     if notes.is_empty() {return Ok(Vec::new())}
     let settings=key::Settings::new(input,inherited,family);
-    let languages=notes.iter().map(|note|frontend.note_language(note,inherited)).collect::<Vec<_>>();
+    let dictionary=input.voice.native_dictionary(inherited);
+    let languages=notes.iter().map(|note|super::native_note_language(note,inherited,frontend,dictionary)).collect::<Vec<_>>();
     let local=languages.iter().map(|value|value.as_ref().copied().unwrap_or(inherited)).collect::<Vec<_>>();
     let joined=super::hyphens::join(notes,&local);
-    let units=dependencies::units(notes,&joined,&local,frontend,tree,input,settings.european)?;
+    let units=dependencies::units(notes,&joined,&local,frontend,tree,dictionary,settings.european)?;
     let eligible=units.iter().map(|unit|dependencies::contextual(unit,&joined,&local,frontend,tree,settings.european)).collect::<Vec<_>>();
     let mut cache=frontend.pronunciation_cache.lock().map_err(|_|VoiceError::new("Pronunciation cache unavailable"))?;
     cache.generation=cache.generation.wrapping_add(1);
@@ -30,7 +31,7 @@ pub(super) fn resolve(notes:&[&NoteInput],inherited:Language,input:&OwnerInput,f
     for (index,unit) in units.iter().enumerate() {
         let window=dependencies::context(index,&units,notes,&local,&eligible,settings.relaxed);
         let key=key::Key::new(&notes[window.clone()],&joined[window.clone()],&languages[window.clone()],
-            input,inherited,settings,unit.start-window.start,unit.len());
+            dictionary,inherited,settings,unit.start-window.start,unit.len());
         let id=(tree as *const PreparedTree as usize,input.group_id.clone(),notes[unit.start].id);
         if let Some(entry)=cache.entries.get_mut(&id).filter(|entry|entry.key==key) {
             entry.used=generation;

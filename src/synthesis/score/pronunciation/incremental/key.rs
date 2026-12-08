@@ -17,19 +17,18 @@ pub(super) struct Key {
 #[derive(PartialEq)]
 struct Note {
     id:u64,lyrics:String,phonemes:String,language:std::result::Result<Language,String>,
-    xsampa:bool,even:bool,dictionary:Option<(String,bool)>,duration:Option<i64>,
+    xsampa:bool,even:bool,dictionary:Option<(Language,String,bool)>,duration:Option<i64>,
 }
 impl Key {
-    pub fn new(notes:&[&NoteInput],joined:&[NoteInput],languages:&[Result<Language>],input:&OwnerInput,
+    pub fn new(notes:&[&NoteInput],joined:&[NoteInput],languages:&[Result<Language>],dictionary:Option<&crate::model::PronunciationDictionary>,
         inherited:Language,settings:Settings,start:usize,len:usize)->Self {
         let has_english=languages.iter().any(|l|l.as_ref().is_ok_and(|l|*l==Language::English));
         let has_spanish=languages.iter().any(|l|l.as_ref().is_ok_and(|l|*l==Language::Spanish));
         let settings=Settings{relaxed:settings.relaxed&&has_english,european:settings.european&&has_spanish};
         let rows=notes.iter().zip(joined).zip(languages).map(|((note,joined),language)| {
             let lang=language.as_ref().copied().map_err(ToString::to_string);
-            let dictionary=input.voice.dictionary.as_ref().filter(|dict|Some(dict.language)==lang.as_ref().ok().copied())
-                .and_then(|dict|dict.entries.get(joined.lyrics.trim()).map(|phones|
-                    (phones.clone(),dict.xsampa_entries.contains(joined.lyrics.trim()))));
+            let dictionary=super::super::dictionary_entry(joined,dictionary)
+                .map(|(language,phones,xsampa)|(language,phones.to_owned(),xsampa));
             Note {id:note.id,lyrics:note.lyrics.clone(),phonemes:note.phonemes.clone(),language:lang,
                 xsampa:note.attributes.get("phoneset").and_then(|v|v.as_str())==Some("xsampa"),
                 even:note.attributes.get("evenSyllableDuration").and_then(|v|v.as_bool())!=Some(false),

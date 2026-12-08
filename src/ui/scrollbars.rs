@@ -8,9 +8,12 @@ pub fn horizontal(
     view: &mut Viewport,
     project_end: f64,
 ) {
+    if !rect.is_positive() {
+        return;
+    }
     let visible = rect.width() as f64 / view.beat_width as f64;
     let total = project_end.max(128.0).max(view.start + visible) - view.min_start;
-    let width = (rect.width() * (visible / total) as f32).clamp(16.0, rect.width());
+    let width = (rect.width() * (visible / total) as f32).max(16.0).min(rect.width());
     let span = (rect.width() - width).max(1.0);
     let max_start = (total - visible).max(0.0);
     let x = rect.left()
@@ -44,8 +47,11 @@ pub fn horizontal(
 }
 
 pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32) {
+    if !rect.is_positive() {
+        return;
+    }
     let visible = rect.height() / row_height;
-    let height = (rect.height() * visible / 128.0).clamp(18.0, rect.height());
+    let height = (rect.height() * visible / 128.0).max(18.0).min(rect.height());
     let span = (rect.height() - height).max(1.0);
     let y = rect.top() + (127.0 - *top_pitch) / 115.0 * span;
     let handle = Rect::from_min_size(pos2(rect.center().x - 1.5, y), vec2(3.0, height));

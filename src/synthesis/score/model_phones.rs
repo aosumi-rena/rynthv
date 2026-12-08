@@ -2,14 +2,18 @@ use super::{LyricFrontend, ScorePhone};
 use crate::{model::Language, synthesis::voice::{PreparedTree, Result}};
 
 pub(super) fn materialize(
-    syllables: Vec<Vec<String>>, language: Language, frontend: &LyricFrontend,
+    syllables: Vec<Vec<super::pronunciation::Phone>>, language: Language, frontend: &LyricFrontend,
     tree: &PreparedTree, xsampa: bool, partition: bool,
 ) -> Result<Vec<Vec<ScorePhone>>> {
     let mut output = Vec::new();
     for syllable in syllables {
         let mut changed = false;
         let mut phones = Vec::with_capacity(syllable.len());
-        for token in syllable {
+        for phone in syllable {
+            let token = match phone {
+                super::pronunciation::Phone::Stock(token)=>token,
+                super::pronunciation::Phone::Selected(phone)=>{phones.push(*phone);continue;}
+            };
             let missing = !frontend.converting() && frontend.resolve_token(language, &token,tree)?.used_silence_fallback
                 && frontend.unmapped_phone_class(language, &token)?.is_some();
             changed |= missing;
@@ -20,6 +24,7 @@ pub(super) fn materialize(
             let global=token.strip_prefix("xsampa:");
             let stored=global.unwrap_or(&token);
             phones.push(ScorePhone {
+                dictionary: None,
                 separator:false,
                 xsampa:global.is_some(),
                 language: language.id().to_owned(),
@@ -36,7 +41,7 @@ pub(super) fn materialize(
 
         let mut nuclei = Vec::new();
         for (i, phone) in phones.iter().enumerate() {
-            let resolved = tree.resolve_phone_alphabet(language.id(), &phone.token,phone.xsampa)?;
+            let resolved = tree.resolve_phone_alphabet(&phone.language, &phone.token,phone.xsampa)?;
             if matches!(phone.token.as_str(), "sil" | "pau") || matches!(resolved.source_class,
                 Some("vowel" | "diphthong" | "silence" | "breath")) {
                 nuclei.push(i);

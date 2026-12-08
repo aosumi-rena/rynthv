@@ -157,7 +157,7 @@ impl ExplicitScore {
         let mut previous_end_seconds = start_seconds;
         let mut previous_pitch = 60.0;
         for ((begin, end, note), pronunciation) in sources.into_iter().zip(pronunciations) {
-            let super::pronunciation::ResolvedNote { language: note_language, placeholder_language, syllables, kind, error, xsampa,.. } = pronunciation;
+            let super::pronunciation::ResolvedNote { language: note_language, placeholder_language, syllables, kind, error, xsampa, dictionary_fallback,.. } = pronunciation;
             let begin_seconds = seconds_at(&input.tempo, GlobalBlick(begin))?;
             let end_seconds = seconds_at(&input.tempo, GlobalBlick(end))?;
             let begin_time = if native_clock {begin_seconds} else {quantized_seconds(begin_seconds)?};
@@ -202,6 +202,7 @@ impl ExplicitScore {
                 score.notes.push(ScoreNote {
                     leading_gap_seconds: 0.0,
                     source_note_id: None,
+                    dictionary_fallback: false,
                     note_error: None,
                     retake_seeds: Default::default(),
 
@@ -214,6 +215,7 @@ impl ExplicitScore {
 
                     pitch: if family != VoiceFamily::Sv1 {pitch} else {previous_pitch},
                     phones: vec![ScorePhone {
+                        dictionary: None,
                         separator:false,
                         vocoder_token:None,
                         xsampa:false,
@@ -249,6 +251,7 @@ impl ExplicitScore {
                 score.notes.push(ScoreNote {
                     leading_gap_seconds: if absorbed && part_index==0 {gap_seconds}else{0.0},
                     source_note_id: Some(note.id),
+                    dictionary_fallback: dictionary_fallback && error.is_none(),
                     note_error: error.clone(),
                     retake_seeds: Some(super::retakes::note_seeds(note, family)?),
                     performance,

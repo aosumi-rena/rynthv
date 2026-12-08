@@ -46,7 +46,7 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
             let supported = match key.as_str() {
                 "rynthvExperiments" => true,
                 "isInstrumental" => value.as_bool() == Some(false),
-                "dictionary" => value.is_string(),
+                "dictionary" | "advancedDictionary" => value.is_string(),
                 "voicePresetName" => value.as_str() == Some(""),
                 "voice" => {
                     validate_voice(value, label, family,input.experiments.settings.active(input.experiments.settings.dds_controls))?;
@@ -109,7 +109,8 @@ pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()>
                 .as_str()
                 .is_some_and(|id| id.is_empty() || Language::parse(id).is_some()),
 
-            "phoneset" => value.is_string(),
+            "phoneset" | "advancedDictionary" => value.is_string(),
+            "advancedDictionaryPronunciation" => value.is_object(),
 
             "expValueX" | "expValueY" | "dF0VbrMod" | "rTone" | "rIntonation" => true,
             name if crate::model::manual_pitch_default(name).is_some() =>

@@ -29,7 +29,8 @@ impl IncrementalEdit {
         previous: &PreparedPhrase,
         phrase: &PreparedPhrase,
     ) -> Result<Option<Self>> {
-        if new.system_pitch_delta.is_some() {
+        if new.system_pitch_delta.is_some() || previous.dictionary_marks != phrase.dictionary_marks ||
+            phrase.dictionary_marks.values().any(|m|m.targets.timing_active() || m.targets.pitch_active()) {
             return Ok(None);
         }
         let Some(changed) = input::changed_notes(old, new) else {

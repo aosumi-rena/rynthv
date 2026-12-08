@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 fn readback(app:&App,reference:&GroupRef,note:&Note)->(String,Option<String>) {
     let mut phones=BTreeMap::new();let mut error=None;
     for snapshot in app.synthesis.phonemes(OwnerId::new(reference.id)) {
-        let Some(source_note)=snapshot.input.notes.iter().find(|n|crate::ui::phoneme_alphabet::matches(note,n)) else {continue;};
+        let Some(source_note)=snapshot.input.notes.iter().find(|n|crate::ui::phoneme_alphabet::matches(app,reference,note,n,&snapshot.input.voice)) else {continue;};
         for phone in snapshot.phones.for_note(note.id) {
             if let Some(source)=phone.source.filter(|s|s.note_id==note.id) {
                 // Published labels already use the job's selected alphabet.
                 // Only convert an older snapshot while a toggle is rerendering.
-                let token=match crate::ui::phoneme_alphabet::label(app,reference,note,source_note,snapshot.input.voice.dictionary.as_ref(),&phone.token) {
+                let token=match crate::ui::phoneme_alphabet::label(app,reference,note,source_note,snapshot.input.voice.dictionary.as_ref(),phone) {
                     Ok(value)=>value,Err(message)=>{error=Some(message);phone.token.to_string()}
                 };
                 phones.insert(source.phone_index,token);
@@ -32,7 +32,7 @@ pub(super) fn text(app:&App,reference:&GroupRef,note:&Note)->String {
 pub(super) fn error(app:&App,reference:&GroupRef,note:&Note)->Option<String> {
     for snapshot in app.synthesis.phonemes(OwnerId::new(reference.id)) {
         let Some(error) = snapshot.phones.for_note(note.id).find_map(|phone| phone.error.as_ref()) else { continue; };
-        if snapshot.input.notes.iter().any(|n| crate::ui::phoneme_alphabet::matches(note, n)
+        if snapshot.input.notes.iter().any(|n| crate::ui::phoneme_alphabet::matches(app,reference,note,n,&snapshot.input.voice)
             && note.pitch == n.pitch && note.attributes.get("muted") == n.attributes.get("muted"))
         {
             return Some(error.to_string());

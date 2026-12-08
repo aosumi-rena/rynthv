@@ -1893,6 +1893,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "librnni"
+version = "0.1.0"
+source = "git+https://github.com/aosumi-rena/librnni#50718ece39052f69d3fef268751ce5b41b2c8aaa"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3198,6 +3207,7 @@ dependencies = [
  "flate2",
  "half",
  "image",
+ "librnni",
  "matrixmultiply",
  "midir",
  "midly",

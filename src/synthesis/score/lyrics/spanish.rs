@@ -115,3 +115,41 @@ fn transduce(word: &str, system: bool) -> Vec<&'static str> {
     }
     out
 }
+
+pub(in crate::synthesis) fn spanish_spelling(text: &str) -> bool {
+    !text.trim().is_empty() && text.len() <= 2048
+        && text.chars().all(|c| c.is_ascii_alphabetic() || "áéíóúüñÁÉÍÓÚÜÑ".contains(c) || c.is_whitespace())
+}
+
+pub(in crate::synthesis) fn dictionary_syllables<'a>(
+    text: &str,
+    european: bool,
+    target_phone: impl Fn(&str) -> Option<&'a [String]>,
+) -> std::result::Result<Vec<(Vec<String>,usize)>,String> {
+    use crate::model::{Language, PhonemeCatalog, PhonemeFormat};
+    use crate::synthesis::settings::{SynthesisSettings,PhonemeVersion};
+    if !spanish_spelling(text) {
+        return Err("Unsupported Spanish spelling".into());
+    }
+    let settings=SynthesisSettings::load()?;
+    let dir=settings.require_phoneme_directory(PhonemeVersion::R3Ai2)?;
+    let catalog=PhonemeCatalog::cached(dir,PhonemeFormat::System)?;
+    let spanish=Spanish::load(&catalog).map_err(|e|e.to_string())?;
+    let words=spanish.resolve(text,european).map_err(|e|e.to_string())?;
+    if words.is_empty() {return Err("No Spanish dictionary reading".into());}
+    words.into_iter().map(|word|{
+        let mut ipa=Vec::new();let mut nucleus=None;
+        for symbol in word {
+            let entry=catalog.system(Language::Spanish,&symbol)
+                .ok_or_else(||format!("Spanish phoneme unavailable: {symbol}"))?;
+            if matches!(entry.category.as_str(),"vowel"|"diphthong") && nucleus.is_none(){nucleus=Some(ipa.len());}
+            if let Some(target) = target_phone(&entry.symbol) {
+                ipa.extend_from_slice(target);
+            } else {
+                ipa.extend(crate::synthesis::score::dictionary_transcription(&entry.xsampa,&entry.category)
+                    .ok_or_else(||format!("Unknown Spanish phoneme transcription: {symbol}"))?);
+            }
+        }
+        Ok((ipa,nucleus.ok_or("No Spanish vowel in reading")?))
+    }).collect()
+}

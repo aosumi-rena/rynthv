@@ -92,7 +92,7 @@ pub(super) fn choose_phoneme_data(app: &mut App,version:crate::synthesis::settin
     }
 }
 
-pub(super) fn path_label(ui: &mut Ui, path: Option<&Path>) {
+pub(crate) fn path_label(ui: &mut Ui, path: Option<&Path>) {
     match path {
         Some(path) => {
             let name=path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();

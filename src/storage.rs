@@ -43,7 +43,7 @@ impl ProjectFormat {
         if self == Self::Rvp {
             return true;
         }
-        if project.tracks.iter().any(|track| track.rocoflex.is_some()) {
+        if requires_rvp(project) {
             return false;
         }
         match self {
@@ -52,6 +52,16 @@ impl ProjectFormat {
             Self::Rvp | Self::Tlp | Self::Tlpx => true,
         }
     }
+}
+
+fn requires_rvp(project: &Project) -> bool {
+    project.tracks.iter().any(|track| track.rocoflex.is_some()
+        || std::iter::once(&track.main_ref).chain(&track.groups)
+            .any(|reference| reference.extra.contains_key("advancedDictionary")))
+        || project.library.iter().chain(project.tracks.iter().map(|track| &track.main_group))
+            .flat_map(|group| &group.notes).any(|note| note.attributes.contains_key("advancedDictionary")
+                || note.attributes.contains_key("advancedDictionaryPronunciation"))
+        || project.dictionaries.values().any(|dictionary| dictionary.target_model().is_some())
 }
 
 /// Update native audio-reference metadata in memory; never writes a file.
@@ -90,8 +100,10 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<(P
         }
         ProjectFormat::Svp => {
             for track in &mut project.tracks { track.rocoflex = None; }
+            for dictionary in project.dictionaries.values_mut() { dictionary.model = None; }
         }
-        ProjectFormat::Rvp|ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
+        ProjectFormat::Rvp => project.normalize_advanced_dictionaries(),
+        ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
     }
     let sv1 = (format == ProjectFormat::Svp && project.version <= sv1_migration::SV1_VERSION_MAX).then_some(project.version);
     if sv1.is_some_and(|version| version < 120) {
@@ -122,7 +134,7 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<(P
 pub fn save(path: &Path, project: &Project) -> Result<(), String> {
     let format = ProjectFormat::from_path(path).ok_or("PROJECT_UNSUPPORTED_FORMAT")?;
     if !format.can_save(project) {
-        return Err(if project.tracks.iter().any(|track| track.rocoflex.is_some()) {
+        return Err(if requires_rvp(project) {
             "RVP_SAVE_REQUIRED"
         } else {
             "PROJECT_FORMAT_INCOMPATIBLE"

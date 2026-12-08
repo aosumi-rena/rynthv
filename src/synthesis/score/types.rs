@@ -10,9 +10,11 @@ use crate::synthesis::{
     voice::{PreparedTree, Result, VoiceError, VoiceFamily},
 };
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScorePhone {
+    #[serde(skip)]
+    pub(crate) dictionary: Option<crate::synthesis::advanced_dictionary::prosody::Mark>,
     #[serde(default)]
     pub separator: bool,
     #[serde(default)]
@@ -32,6 +34,8 @@ pub struct ScorePhone {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScoreNote {
+    #[serde(skip)]
+    pub(crate) dictionary_fallback: bool,
     #[serde(default)]
     pub leading_gap_seconds: f64,
     #[serde(default)]
@@ -102,6 +106,10 @@ pub struct PreparedPhrase {
     pub source_note_ids: Vec<Option<u64>>,
 
     pub phone_sources: Vec<Vec<Option<PhoneSource>>>,
+    pub(crate) dictionary_fallbacks:std::collections::BTreeSet<u64>,
+    pub(crate) dictionary_marks: std::collections::BTreeMap<PhoneSource,crate::synthesis::advanced_dictionary::prosody::Mark>,
+    pub(crate) dictionary_timing_changes: std::collections::BTreeSet<PhoneSource>,
+    pub(crate) dictionary_pitch_changes:std::collections::BTreeSet<PhoneSource>,
     pub phoneme_controls:std::collections::BTreeMap<PhoneSource,super::phonemes::PhoneControl>,
 
     pub retake_seeds: Vec<Option<RetakeSeeds>>,
@@ -247,10 +255,14 @@ impl ExplicitScore {
                 PhoneSource{note_id,phone_index}
             })
         }).collect()).collect();
+        let mut dictionary_marks=std::collections::BTreeMap::new();
         let mut phone_labels=std::collections::BTreeMap::new();
         let mut vocoder_phone_labels=std::collections::BTreeMap::new();
         for (record,note) in source.iter().enumerate() {
             for (phone,p) in note.phones.iter().enumerate() {
+                if let Some((source,mark))=phone_sources[record][phone].zip(p.dictionary) {
+                    dictionary_marks.insert(source,mark);
+                }
                 if let Some((source,label))=phone_sources[record][phone].zip(p.display_token.clone()) {
                     phone_labels.insert(source,label);
                 }
@@ -282,6 +294,9 @@ impl ExplicitScore {
             notes,
             source_note_ids: source.iter().map(|note| note.source_note_id).collect(),
             phone_sources,
+            dictionary_fallbacks:source.iter().filter(|n| n.dictionary_fallback).filter_map(|n| n.source_note_id).collect(),
+            dictionary_marks,
+            dictionary_timing_changes:Default::default(),dictionary_pitch_changes:Default::default(),
             phoneme_controls:Default::default(),
             retake_seeds: source.iter().map(|note| note.retake_seeds).collect(),
             start_seconds,

@@ -87,7 +87,8 @@ pub(super) fn run(
         .as_ref()
         .ok_or_else(|| VoiceError::new("声库缺少语言配置"))
         .and_then(|config| {
-            let frontend=LyricFrontend::for_voice_with_conversion(&dictionaries,config,phone_conversion.as_deref())?;
+            let mut frontend=LyricFrontend::for_voice_with_conversion(&dictionaries,config,phone_conversion.as_deref())?;
+            frontend.set_dictionary_voice(&database_id,&version);
             Ok(frontend)
         });
     if let Ok(frontend)=&frontend && let Some(identity)=frontend.conversion_identity() {

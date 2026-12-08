@@ -24,19 +24,15 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
             });
     });
     row(ui, crate::i18n::t("界面缩放"), |ui| {
-        let id = ui.make_persistent_id("zoom-draft");
-        let mut percent = ui
-            .ctx()
-            .data_mut(|data| data.get_temp::<f32>(id))
-            .unwrap_or(app.preferences.zoom * 100.0);
-        let response = crate::ui::slider::value(ui,"zoom",&mut percent,25.,200.,super::Preferences::default().zoom*100.,5.,"%");
-        if response.drag_stopped() || response.changed() && !response.dragged() {
-            app.preferences.zoom = percent / 100.0;
-        }
-        if response.dragged() {
-            ui.ctx().data_mut(|data| data.insert_temp(id, percent));
-        } else {
-            ui.ctx().data_mut(|data| data.remove::<f32>(id));
+        let scale = crate::ui::slider::Slider::new(
+            ui.make_persistent_id("zoom"), "", f64::from(app.preferences.zoom * 100.0),
+            25.0, 200.0, 100.0,
+        )
+        .step(5.0)
+        .suffix("%")
+        .show(ui);
+        if let Some(change) = scale.change {
+            app.preferences.zoom = (change.value / 100.0) as f32;
         }
     });
     fixed(

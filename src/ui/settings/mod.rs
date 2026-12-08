@@ -1,4 +1,5 @@
 mod pages;
+mod dictionaries;
 mod appearance;
 mod recording;
 mod experiments;
@@ -158,6 +159,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                                 if ui.button(crate::i18n::t("Manage Instruments")).clicked(){app.instrument_manager=true;app.settings=false;}
                             });
                             crate::ui::voice_library::settings(app,ui);ui.separator();crate::ui::instruments::settings(app,ui);
+                            dictionaries::show(app,ui);
                             widgets::section(ui,crate::i18n::t("Audio to Notes"));
                             model_field(ui,"audio2score.dnni",&mut app.preferences.audio_score_model);
                         },

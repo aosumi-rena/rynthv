@@ -30,6 +30,7 @@ use eframe::egui::*;
 pub use management::dialogs;
 pub use panel::show;
 pub use paths::settings;
+pub(crate) use paths::path_label;
 pub use selector::popup;
 
 fn selected_entry(app: &App) -> Option<&VoiceCatalogEntry> {

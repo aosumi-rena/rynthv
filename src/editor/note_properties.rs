@@ -39,9 +39,21 @@ impl Editor {
     }
 
     pub fn set_note_language(&mut self, language: Option<Language>) {
+        self.set_note_language_choice(language, None);
+    }
+
+    pub fn set_note_advanced_language(&mut self, model: &str) {
+        self.set_note_language_choice(None, Some(model));
+    }
+
+    fn set_note_language_choice(&mut self, language: Option<Language>, model: Option<&str>) {
         self.edit_selected_notes("切换音符语言", |note| {
             let current_language = note.attributes.get("languageOverride").cloned();
             let current_alphabet = note.attributes.get("phoneset").cloned();
+            let old_model = note.attributes.remove("advancedDictionary");
+            if let Some(id) = model {
+                note.attributes.insert("advancedDictionary".into(), id.into());
+            }
             if let Some(language) = language {
                 note.attributes
                     .insert("languageOverride".into(), language.id().into());
@@ -50,7 +62,8 @@ impl Editor {
                 note.attributes.remove("languageOverride");
                 note.attributes.remove("phoneset");
             }
-            if current_language.as_ref() != note.attributes.get("languageOverride")
+            if old_model.as_ref() != note.attributes.get("advancedDictionary")
+                || current_language.as_ref() != note.attributes.get("languageOverride")
                 || current_alphabet.as_ref() != note.attributes.get("phoneset")
             {
                 note.phonemes.clear();

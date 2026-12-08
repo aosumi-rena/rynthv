@@ -29,6 +29,7 @@ pub(super) fn absorb(notes:&mut [ScoreNote],seconds:f64)->bool {
 
 pub(super) fn separator(language:&str)->ScorePhone {
     ScorePhone {
+        dictionary: None,
         separator:true,xsampa:false,language:language.into(),token:"sil".into(),
         display_token:None,vocoder_token:None,onset_offset_seconds:None,
     }

@@ -1,4 +1,5 @@
 use super::{error_label};
+use crate::ui::language_picker::{self, Choice};
 use crate::{
     app::App,
     model::{Language, database_language},
@@ -26,15 +27,19 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .iter()
         .filter_map(|id| Language::parse(id))
         .collect();
-    let pronunciation_supported = config.family == crate::synthesis::voice::VoiceFamily::Sv2;
+    let family = config.family;
+    let pronunciation_supported = family == crate::synthesis::voice::VoiceFamily::Sv2;
     let track = &app.editor.current_track().main_ref;
     let target = app.editor.active_ref().unwrap_or(track);
-    let original = target
-        .database
-        .get("languageOverride")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("");
-    let mut selected = original.to_owned();
+    let model = target.extra.get("advancedDictionary").and_then(serde_json::Value::as_str);
+    let original = if model == Some("") {
+        Choice::Native(native.id().to_owned())
+    } else {
+        Choice::read(target.database.get("languageOverride").and_then(serde_json::Value::as_str), model)
+    };
+    let mut selected = original.clone();
+    let inherited_model = (target.id != track.id).then(|| track.extra.get("advancedDictionary"))
+        .flatten().and_then(serde_json::Value::as_str).filter(|id| !id.is_empty());
     let inherited = if target.id != track.id {
         database_language(&track.database, native)
     } else {
@@ -45,45 +50,48 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         database.insert("languageOverride".into(), "".into());
     }
     let default = inherited.and_then(|inherited| database_language(&default_database, inherited));
-    let default_label = match &default {
-        Ok(language) => crate::lformat!("{} (默认)", crate::i18n::t(language.label())),
-        Err(_) => crate::i18n::t("默认语言不可用").into(),
-    };
-    let effective = Language::parse(&selected).or_else(|| default.as_ref().ok().copied());
-    let selected_label = if selected.is_empty() {
-        default_label.clone()
+    let default_label = if let Some(model) = inherited_model {
+        crate::lformat!("{} (默认)", Choice::Model(model.to_owned()).label(app, ""))
     } else {
-        Language::parse(&selected)
-            .map_or_else(|| selected.clone(), |language| crate::i18n::t(language.label()).to_owned())
+        match &default {
+            Ok(language) => crate::lformat!("{} (默认)", crate::i18n::t(language.label())),
+            Err(_) => crate::i18n::t("默认语言不可用").into(),
+        }
     };
+    let inherited_model = inherited_model.map(str::to_owned);
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 28.0;
         ui.spacing_mut().button_padding = vec2(8.0, 5.0);
         ui.visuals_mut().widgets.inactive.bg_fill = BORDER();
         ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
-        ComboBox::from_id_salt("voice-language")
-            .width(ui.available_width())
-            .selected_text(selected_label)
-            .show_ui(ui, |ui| {
-                ui.spacing_mut().interact_size.y = 27.0;
-                let default_supported = default
-                    .as_ref()
-                    .is_ok_and(|language| languages.contains(language));
-                ui.add_enabled_ui(default_supported, |ui| {
-                    ui.selectable_value(&mut selected, String::new(), &default_label);
-                });
-                for language in &languages {
-                    ui.selectable_value(&mut selected, language.id().to_owned(), crate::i18n::t(language.label()));
-                }
-            });
+        let default_supported = inherited_model.is_some() || default.as_ref().is_ok_and(|lang| languages.contains(lang));
+        language_picker::show(ui, app, "voice-language", &mut selected, false, &default_label, default_supported, Some(family), &languages);
     });
     if selected != original {
         app.commit_lyric();
-        if let Err(error) = app.editor.set_voice_language(Language::parse(&selected)) {
+        let result = match &selected {
+            Choice::Model(id) => app.editor.set_voice_advanced_language(id),
+            Choice::Native(id) => app.editor.set_voice_language(Language::parse(id)),
+            Choice::Inherit => app.editor.set_voice_language(None),
+        };
+        if let Err(error) = result {
             app.error = Some(error);
         }
     }
 
+    let effective = match &selected {
+        Choice::Native(id) => Language::parse(id),
+        Choice::Inherit if inherited_model.is_none() => default.ok(),
+        _ => None,
+    };
+    let active_model = match &selected {
+        Choice::Model(id) => Some(id.as_str()),
+        Choice::Inherit => inherited_model.as_deref(),
+        _ => None,
+    };
+    if let Some(id) = active_model {
+        crate::ui::panels::advanced_reading(app, ui, id);
+    }
     let pronunciation = match effective {
         Some(Language::English) => Some(("relaxedPronunciation", crate::i18n::t("使用松弛辅音"), true)),
         Some(Language::Spanish) => Some(("europeanPronunciation", crate::i18n::t("使用欧式发音"), false)),

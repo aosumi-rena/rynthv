@@ -34,6 +34,10 @@ impl StandardRenderer {
         let mut errors=crate::synthesis::plan::note_issues::for_input(input);
         for note in &input.notes {
             if note.attributes.get("muted").and_then(serde_json::Value::as_bool)==Some(true) {continue;}
+            if input.voice.advanced_language(&note.attributes).is_some() && note.phonemes.trim().is_empty() {
+                errors.insert(note.id, "This voice renderer cannot supply a phoneme inventory for advanced pronunciation".into());
+                continue;
+            }
             if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R2Std && note.pitch.saturating_add(input.pitch_offset)==0 {
                 errors.insert(note.id,"音符音高超出范围".into());
             }

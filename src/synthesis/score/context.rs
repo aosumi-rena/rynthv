@@ -90,12 +90,14 @@ fn silence(edge: &ScoreNote, duration_seconds: f64) -> ScoreNote {
     ScoreNote {
         leading_gap_seconds: 0.0,
         source_note_id: None,
+        dictionary_fallback: false,
         note_error: None,
         retake_seeds: Default::default(),
         performance: Default::default(),
         duration_seconds,
         pitch: edge.pitch,
         phones: vec![ScorePhone {
+            dictionary: None,
             separator:false,
             vocoder_token:None,
             xsampa:false,

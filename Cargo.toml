@@ -16,6 +16,7 @@ name = "rynthv-synth"
 path = "src/synthesis_cli.rs"
 
 [dependencies]
+librnni = { git = "https://github.com/aosumi-rena/librnni" }
 arboard = {version="=3.6.1",default-features=false}
 blake3 = {version="=1.8.7", features=["pure"]}
 rustfft = "=6.4.1"

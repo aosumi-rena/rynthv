@@ -13,6 +13,10 @@ pub struct RenderedPhone {
     pub predicted_start_seconds: f64,
     pub predicted_end_seconds: f64,
     pub source: Option<PhoneSource>,
+    pub dictionary_selected: bool,
+    pub dictionary_fallback: bool,
+    pub dictionary_timing:bool,
+    pub dictionary_pitch:bool,
     pub boundary_strength: f64,
     pub boundary_position: f64,
     pub has_activity: bool,
@@ -59,6 +63,10 @@ impl PhonemeTrack {
                     let source = phrase.phone_sources[phone.record_index][phone.phone_index];
                     let control = source.and_then(|s| phrase.phoneme_controls.get(&s));
                     RenderedPhone {
+                        dictionary_fallback:source.is_some_and(|s|phrase.dictionary_fallbacks.contains(&s.note_id)),
+                        dictionary_selected:source.is_some_and(|s|phrase.dictionary_marks.contains_key(&s)),
+                        dictionary_timing:source.is_some_and(|s|phrase.dictionary_timing_changes.contains(&s)),
+                        dictionary_pitch:source.is_some_and(|s|phrase.dictionary_pitch_changes.contains(&s)),
                         language:phrase.records[phone.record_index].phones[phone.phone_index].language.clone(),
                         token: source.and_then(|s|phrase.phone_labels.get(&s)).cloned().unwrap_or_else(||
                             phrase.records[phone.record_index].phones[phone.phone_index].token.clone()),

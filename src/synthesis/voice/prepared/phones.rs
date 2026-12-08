@@ -11,6 +11,10 @@ impl PreparedTree {
         Ok(self.language_phone_set(language)?.is_some_and(|(_, table)|table.name.ends_with("-phones")))
     }
 
+    pub(crate) fn declared_phones(&self, language: &str) -> Result<&[String]> {
+        Ok(self.language_phone_set(language)?.map_or(&[], |(_, table)| table.symbols.as_slice()))
+    }
+
     pub fn native_phone_token(&self, language: &str, token: &str) -> Result<String> {
         self.language_phone_set(language)?.and_then(|(_, table)|table.lookup(token))
             .map(|phone|phone.symbol.to_owned())

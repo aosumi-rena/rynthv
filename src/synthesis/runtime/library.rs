@@ -1,5 +1,6 @@
 use super::{Runtime, events::WakeOnExit};
 use crate::synthesis::{
+    advanced_dictionary::{self, ResourceModel, registry as dictionaries},
     settings::{SynthesisSettings, VoiceSelection},
     voice::{VoiceAvailability, VoiceCatalog, VoiceCatalogEntry},
 };
@@ -11,6 +12,11 @@ use std::{
 
 pub struct VoiceLibrary {
     pub settings: SynthesisSettings,
+    pub dictionary_sources: Result<Vec<PathBuf>, String>,
+    pub dictionary_revision: u64,
+    dictionary_catalog: Option<std::sync::Arc<dictionaries::Catalog>>,
+    dictionary_scan: Option<Receiver<dictionaries::Catalog>>,
+    dictionary_scan_error: Option<String>,
     catalog: Option<VoiceCatalog>,
     scan: Option<Receiver<LibraryScan>>,
     catalog_error: Option<String>,
@@ -91,12 +97,18 @@ impl VoiceLibrary {
         settings.experiments.publish_ui();
         let mut library = Self {
             settings,
+            dictionary_sources: dictionaries::sources(),
+            dictionary_revision: 0,
+            dictionary_catalog: None,
+            dictionary_scan: None,
+            dictionary_scan_error: None,
             catalog: None,
             scan: None,
             catalog_error: None,
             settings_error,
             invalid_settings,
         };
+        library.scan_dictionaries(repaint.clone());
         if !invalid_settings {
             library.rescan(repaint);
         }
@@ -121,6 +133,53 @@ impl VoiceLibrary {
 
     pub fn is_scanning(&self) -> bool {
         self.scan.is_some()
+    }
+
+    pub fn dictionary_models(&self) -> impl Iterator<Item=&ResourceModel> {
+        self.dictionary_catalog.iter().flat_map(|c| c.models.values())
+    }
+    pub fn dictionary_model(&self,id:&str) -> Option<&ResourceModel> {
+        self.dictionary_catalog.as_ref()?.models.get(id)
+    }
+
+    pub fn dictionary_errors(&self) -> impl Iterator<Item=&str> {
+        self.dictionary_scan_error.as_deref().into_iter().chain(
+            self.dictionary_catalog.iter().flat_map(|c| c.errors.iter().map(String::as_str)))
+    }
+
+    pub fn scanning_dictionaries(&self) -> bool { self.dictionary_scan.is_some() }
+
+    fn scan_dictionaries(&mut self, ctx:eframe::egui::Context) {
+        self.dictionary_scan = None;
+        self.dictionary_scan_error = None;
+        let Ok(sources) = self.dictionary_sources.clone() else { return };
+        let (tx,rx) = mpsc::sync_channel(1);
+        match thread::Builder::new().name("dictionary-scan".into()).spawn(move || {
+            let _wake = WakeOnExit(ctx);
+            let _ = tx.send(dictionaries::scan(&sources));
+        }) {
+            Ok(_) => self.dictionary_scan = Some(rx),
+            Err(error) => self.dictionary_scan_error = Some(error.to_string()),
+        }
+    }
+
+    fn finish_dictionary_scan(&mut self) -> bool {
+        let Some(job) = &self.dictionary_scan else { return false };
+        match job.try_recv() {
+            Ok(result) => {
+                self.dictionary_scan = None;
+                let catalog = std::sync::Arc::new(result);
+                advanced_dictionary::publish_catalog(catalog.clone());
+                self.dictionary_revision = self.dictionary_revision.wrapping_add(1);
+                self.dictionary_catalog.replace(catalog).is_some()
+            }
+            Err(TryRecvError::Empty) => false,
+            Err(TryRecvError::Disconnected) => {
+                self.dictionary_scan = None;
+                self.dictionary_scan_error = Some("Dictionary scan stopped.".into());
+                false
+            }
+        }
     }
 
     pub fn catalog_error(&self) -> Option<&str> {
@@ -261,6 +320,17 @@ impl Runtime {
     pub fn dictionaries_for(&self,voice:&VoiceSelection) -> Option<&Path> {
         self.library.entry(voice).and_then(|entry|self.library.settings.phoneme_directory(entry))
     }
+    pub fn set_dictionary_source(&mut self, remove:Option<&Path>, add:Option<&Path>) -> Result<(),String> {
+        self.library.dictionary_sources = Ok(dictionaries::edit(remove,add)?);
+        self.library.scan_dictionaries(self.repaint.clone());
+        Ok(())
+    }
+
+    pub fn rescan_dictionaries(&mut self) {
+        self.library.dictionary_sources = dictionaries::sources();
+        self.library.scan_dictionaries(self.repaint.clone());
+    }
+
     pub fn set_audio_converter(&mut self, path: Option<PathBuf>) {
         let mut settings = self.library.settings.clone();
         settings.audio_converter = path;
@@ -328,6 +398,11 @@ impl Runtime {
         self.library.rescan(self.repaint.clone());
     }
     pub(super) fn poll_library(&mut self) {
+        if self.library.finish_dictionary_scan() {
+            self.clear_voices();
+            self.visuals.clear();
+            self.phonemes.clear();
+        }
         if self.library.poll() {
             self.last_revision = None;
         }

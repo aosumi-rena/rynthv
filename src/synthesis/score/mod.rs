@@ -16,12 +16,15 @@ mod types;
 mod voice_binding;
 
 pub use lyrics::LyricFrontend;
+pub use pronunciation::special::spelling as dictionary_spelling;
 pub(crate) use lyrics::english::split as split_english_phones;
 pub(crate) use lyrics::R1Lexicon;
 pub use owner::prepare_owner;
 pub use performance::PreparedPerformanceControls;
 pub use pitch::PreparedPitchControls;
 pub use automation::PreparedAutomation;
+pub(in crate::synthesis) use lyrics::{dictionary_syllables,spanish_spelling};
+pub(in crate::synthesis) use pronunciation::dictionary_transcription;
 pub use types::{ExplicitScore, PreparedPhrase, ScoreNote, ScorePhone,PhoneSource};
 pub use voice_binding::validate_voice;
 

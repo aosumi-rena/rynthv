@@ -99,6 +99,7 @@ pub(super) fn prepare_acoustics_with_host(
         crate::synthesis::score::gaps::publish(&prepared_phrase,&mut duration,voice.model("duration")?)?;
         crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
     }
+    crate::synthesis::advanced_dictionary::prosody::duration(&mut prepared_phrase,&mut duration);
     if duration
         .prediction
         .phones
@@ -208,6 +209,9 @@ pub(super) fn prepare_acoustics_with_host(
             (pitch, Some(features))
         }
     };
+    if host_pitch.is_none() {
+        crate::synthesis::advanced_dictionary::prosody::pitch(&mut prepared_phrase,&duration,&mut pitch)?;
+    }
     if voice.family != VoiceFamily::Sv2 {
         crate::synthesis::engine::pitch::apply_dds_curves(&prepared_phrase, &mut pitch)?;
     }

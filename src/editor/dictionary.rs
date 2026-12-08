@@ -32,6 +32,10 @@ impl Editor {
     }
 
     pub fn create_dictionary(&mut self, name: &str, language: Language) -> Result<(), String> {
+        self.create_target_dictionary(name, language, None)
+    }
+
+    pub fn create_target_dictionary(&mut self, name: &str, language: Language, target: Option<&str>) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
             return Err("请输入词典名称".into());
@@ -44,11 +48,41 @@ impl Editor {
             name.into(),
             PronunciationDictionary {
                 language,
+                model: None,
+                target_model: target.map(str::to_owned),
+                apply_suggested_singing:false,
+                readings:Default::default(),
                 entries: BTreeMap::new(),
                 xsampa_entries: Default::default(),
             },
         );
         self.assign_dictionary(name);
+        self.finish();
+        Ok(())
+    }
+
+    pub fn set_advanced_note_pronunciation(&mut self, note_id:u64, model:&str, word:&str, reading:Option<String>, singing:Option<bool>) -> Result<(),String> {
+        let track = self.current_track();
+        let reference = self.active_ref().unwrap_or(&track.main_ref);
+        let note = self.group().and_then(|g| g.notes.iter().find(|n| n.id == note_id)).ok_or("Select a note to inspect its pronunciation.")?;
+        if self.project.note_advanced_language(track, reference, note) != Some(model)
+            || crate::synthesis::score::dictionary_spelling(&note.lyrics) != word {
+            return Err("Select a note using this language.".into());
+        }
+        let detail = (reading.is_some() || singing.is_some()).then(|| {
+            let mut value = serde_json::json!({"model":model, "word":word});
+            if let Some(reading) = reading { value["reading"] = reading.into(); }
+            if let Some(singing) = singing { value["singing"] = singing.into(); }
+            value
+        });
+        let key = "advancedDictionaryPronunciation";
+        if note.attributes.get(key) == detail.as_ref() { return Ok(()) }
+        self.begin("Choose dictionary reading");
+        let note = self.group_mut().and_then(|g| g.notes.iter_mut().find(|n| n.id == note_id)).expect("selected note");
+        match detail {
+            Some(value) => { note.attributes.insert(key.into(),value); }
+            None => { note.attributes.remove(key); }
+        }
         self.finish();
         Ok(())
     }
