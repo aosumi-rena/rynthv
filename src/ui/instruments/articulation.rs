@@ -10,10 +10,10 @@ mod dock;
 mod rules;
 mod shortcuts;
 pub use dock::toolbar;
-pub use shortcuts::{shortcut_labels, shortcuts};
+pub use shortcuts::shortcuts;
 use rules::{BUTTONS, TECHNIQUES, Technique, incompatible, matches_button};
 
-fn title(name: &str) -> String {
+pub(crate) fn title(name: &str) -> String {
     super::native_label(&format!("Articulation_{name}")).to_owned()
 }
 

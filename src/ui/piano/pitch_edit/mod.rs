@@ -120,7 +120,7 @@ fn start(app: &mut App, ctx: &Context, canvas: Rect, pos: Pos2, button: PointerB
         return false;
     };
     let original = group.pitch_controls.clone();
-    let point = sample(app, canvas, &reference, pos);
+    let point = sample(app, canvas, &reference, pos, button);
     let pixel = ticks(1.0 / app.view.piano.beat_width as f64).max(1);
     let begin = reference
         .blick_absolute_begin
@@ -142,7 +142,11 @@ fn start(app: &mut App, ctx: &Context, canvas: Rect, pos: Pos2, button: PointerB
         track: app.editor.track,
         reference,
         original,
-        points: BTreeMap::from([(left, point.1), (right, point.1)]),
+        points: if app.preferences.snap_graph_points {
+            BTreeMap::from([point])
+        } else {
+            BTreeMap::from([(left, point.1), (right, point.1)])
+        },
         last: point,
         erase_range: (left, right),
         erase_radius: pixel.saturating_mul(3),
@@ -154,10 +158,11 @@ fn start(app: &mut App, ctx: &Context, canvas: Rect, pos: Pos2, button: PointerB
     true
 }
 
-fn sample(app: &App, canvas: Rect, reference: &GroupRef, pos: Pos2) -> (i64, f64) {
+fn sample(app: &App, canvas: Rect, reference: &GroupRef, pos: Pos2, button: PointerButton) -> (i64, f64) {
     let pos = clip_rect(reference, canvas, &app.view.piano).clamp(pos);
-    let time = ticks(beat_at(canvas, &app.view.piano, pos.x))
-        .clamp(reference.blick_absolute_begin, reference.visible_end())
+    let beat = beat_at(canvas, &app.view.piano, pos.x);
+    let global = if button == PointerButton::Primary { crate::ui::graph_points::time(app, beat) } else { ticks(beat) };
+    let time = global.clamp(reference.blick_absolute_begin, reference.visible_end())
         .saturating_sub(reference.blick_offset);
     let midi = (app.view.top_pitch + 0.5 - (pos.y - canvas.top()) / app.view.row_height)
         .clamp(0.0, 127.0) as f64
@@ -175,7 +180,7 @@ fn extend(app: &mut App, canvas: Rect, pos: Pos2) -> bool {
     if !gesture.owns_transaction(app) {
         return false;
     }
-    let point = sample(app, canvas, &gesture.reference, pos);
+    let point = sample(app, canvas, &gesture.reference, pos, gesture.button);
     let changed = point != gesture.last;
     if changed {
         let left = point.0.min(gesture.last.0);
@@ -203,14 +208,21 @@ fn apply(app: &mut App) {
     if !gesture.owns_transaction(app) {
         return;
     }
+    let step = ticks(app.view.step());
     if let Some(group) = app.editor.group_mut() {
         group.pitch_controls.clone_from(&gesture.original);
         if gesture.button == PointerButton::Primary {
-            let points: Vec<_> = gesture
+            let mut points: Vec<_> = gesture
                 .points
                 .iter()
                 .map(|(&time, &value)| (time, value))
                 .collect();
+            if let [(time, pitch)] = points[..] {
+                let begin = gesture.reference.blick_absolute_begin.saturating_sub(gesture.reference.blick_offset);
+                let end = gesture.reference.visible_end().saturating_sub(gesture.reference.blick_offset);
+                if time < end { points.push((time.saturating_add(step).min(end), pitch)); }
+                else if time > begin { points.insert(0, (time.saturating_sub(step).max(begin), pitch)); }
+            }
             pitch::replace_curve(&mut group.pitch_controls, &points);
         } else {
             let begin = gesture

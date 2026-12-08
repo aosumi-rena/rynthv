@@ -1,1 +1,1 @@
-pub(super) use super::native::{prepare, scan, EnsembleStream};
+pub(super) use super::native::{prepare_with_pitch, scan, EnsembleStream};

@@ -4,6 +4,8 @@ mod runtime;
 mod mixing;
 pub(crate) use mixing::DryInstrumentMix;
 mod performance;
+mod pitch;
+pub use pitch::{PitchEdits,PitchVoice};
 mod note_dynamics;
 pub use performance::transpose as tuning_transposition;
 pub fn players(reference:&crate::model::GroupRef)->Result<usize,String> {

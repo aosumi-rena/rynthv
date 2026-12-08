@@ -155,8 +155,52 @@ pub fn parameter_paste_text(app: &mut App, text: &str) {
             return;
         }
     };
-    // Notes/groups retain their destination voice and complete control payload.
-    // Lane-specific editing bounds apply only to a curve-only paste.
+    if app.synthesis.library.settings.experiments.enabled
+        && app.preferences.lane_note_automation_paste
+        && !data.notes.is_empty()
+        && data.groups.is_empty()
+    {
+        let target = app.parameter_lane.owner.as_ref().unwrap().target.clone();
+        let Some(origin) = data.origin() else { return };
+        let key = match &target {
+            crate::model::Parameter::VocalMode(name) => format!("vocalMode_{name}"),
+            _ => target.key().to_owned(),
+        };
+        let Some(curve) = data.parameters.remove(&key).filter(|curve| !curve.points.is_empty()) else {
+            return;
+        };
+        let at = app.editor.transport.position;
+        let Some(reference) = app.editor.active_ref() else { return };
+        let delta = i128::from(at) - i128::from(reference.blick_offset) - i128::from(origin);
+        let Some((minimum, maximum)) = editable_bounds(app) else { return };
+        let mut pasted = Vec::with_capacity(curve.points.len());
+        for (time, value) in curve.points {
+            let Ok(shifted) = i64::try_from(i128::from(time) + delta) else {
+                app.error = Some("粘贴位置超出可用范围。".into());
+                return;
+            };
+            if (minimum..=maximum).contains(&shifted) {
+                pasted.push((shifted, value));
+            }
+        }
+        if pasted.is_empty() { return; }
+        let (low, high) = super::accepted_parameter_range(app, &target);
+        if super::standard_expression_limit(app, &target).is_some() {
+            for (_, value) in &mut pasted {
+                *value = value.clamp(low, high);
+            }
+        }
+        let mut replacement: BTreeMap<_, _> = app.editor.automation(&target)
+            .into_iter()
+            .flat_map(|curve| curve.points.iter().copied())
+            .collect();
+        let times = pasted.iter().map(|point| point.0).collect();
+        replacement.extend(pasted);
+        if replace(app, replacement.into_iter().collect(), "粘贴参数控制点") {
+            app.parameter_lane.selected = times;
+        }
+        return;
+    }
     if !data.notes.is_empty()||!data.groups.is_empty() {
         let at=app.editor.transport.position;
         if let Err(error)=app.paste_content(data,at){app.error=Some(error);}

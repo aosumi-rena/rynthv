@@ -7,6 +7,9 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
     let before=settings;
     toggle(ui,crate::i18n::t("启用实验功能"),&mut settings.enabled);
     if settings.enabled {
+        section(ui, crate::i18n::t("编辑"));
+        toggle(ui, crate::i18n::t("Paste note automation into the focused lane"),
+            &mut app.preferences.lane_note_automation_paste);
         section(ui,crate::i18n::t("唱法"));
         toggle(ui,crate::i18n::t("唱法范围扩展至 300%"),&mut settings.extended_styles);
         toggle(ui,crate::i18n::t("允许负唱法值"),&mut settings.negative_styles);

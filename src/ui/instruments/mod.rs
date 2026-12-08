@@ -7,6 +7,7 @@ mod controls;
 mod smart;
 pub(crate) use smart::articulations as effective_articulations;
 pub mod articulation;
+pub mod bindings;
 pub use articulation::toolbar as articulation_toolbar;
 mod manager;
 mod manager_card;
@@ -114,8 +115,13 @@ pub fn toolbar(app: &mut App, ui: &mut eframe::egui::Ui) {
             app.piano_tool = tool;
         }
     }
-    ui.add_enabled(
-        false,
-        IconButton::new(Icon::PitchDraw, crate::i18n::t("Pitch")),
-    );
+    for (tool,icon,label) in [
+        (Tool::PitchAnchor,Icon::PitchAnchor,"Pitch"),
+        (Tool::PitchDraw,Icon::PitchDraw,"Draw Pitch"),
+    ] {
+        if ui.add(IconButton::new(icon,crate::i18n::t(label)).framed()
+            .selected(app.piano_tool==tool)).clicked() {
+            app.commit_lyric();app.piano_tool=tool;app.show_pitch=true;
+        }
+    }
 }

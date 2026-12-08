@@ -25,7 +25,6 @@ pub fn note_rect(note: &Note, offset: i64, pitch_offset: i32, rect: Rect, app: &
     )
 }
 pub fn show(app: &mut App, ui: &mut Ui) {
-    if app.editor.current_track().is_instrument()&&app.piano_tool.is_pitch(){app.piano_tool=super::Tool::NoteSelect;}
     let all = ui.max_rect();
     if ui.input(|i|i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p|all.contains(p))) {
         app.editor.group_focus=false;
@@ -121,6 +120,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             super::pitch_anchor::interaction(app, ui, &response, canvas);
         } else {
             interaction(app, ui, &response, canvas, &groups);
+        }
+        if app.piano_tool.is_pitch() && app.preferences.graph_coordinate_entry {
+            super::pitch_anchor::coordinates::show(app, ui, canvas);
         }
     }
     let groups = scene::snapshot(app);

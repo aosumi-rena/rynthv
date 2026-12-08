@@ -17,7 +17,7 @@ fn response(parameters:Parameters,f:f64)->f64 {
 }
 #[derive(Clone)]
 struct Drag {index:usize,frequency:f64,gain:f64,frame:u64}
-pub(super) fn equalizer(ui:&mut Ui,value:&mut Value)->usize {
+pub(super) fn equalizer(ui:&mut Ui,value:&mut Value,coordinate_entry:bool)->usize {
     let selected_id=ui.make_persistent_id("eq-band");let drag_id=selected_id.with("drag");
     let mut selected=ui.ctx().data(|d|d.get_temp::<usize>(selected_id)).unwrap_or(0).min(3);
     let (rect,_)=ui.allocate_exact_size(vec2(ui.available_width(),128.0),Sense::hover());
@@ -31,9 +31,11 @@ pub(super) fn equalizer(ui:&mut Ui,value:&mut Value)->usize {
     }).collect();
     if let Some(d)=&drag {parameters[d.index].frequency=d.frequency as f32;parameters[d.index].gain=d.gain as f32;}
     let y=|gain:f32|area.center().y-gain/48.0*area.height();
+    let mut hit = None;
     for (i,p) in parameters.iter_mut().enumerate(){
         let point=pos2(lerp(area.x_range(),position(f64::from(p.frequency))),y(p.gain));
         let r=ui.interact(Rect::from_center_size(point,Vec2::splat(18.)).intersect(rect),selected_id.with(i),Sense::click_and_drag());
+        if coordinate_entry && r.hovered() { hit = Some((i, point, [f64::from(p.frequency), f64::from(p.gain)])); }
         if r.clicked()||r.drag_started(){selected=i;}
         if r.dragged()&&let Some(pointer)=r.interact_pointer_pos(){
             let f=frequency((pointer.x-area.left())/area.width());let gain=f64::from(((area.center().y-pointer.y)/area.height()*48.).clamp(-24.,24.));
@@ -55,6 +57,19 @@ pub(super) fn equalizer(ui:&mut Ui,value:&mut Value)->usize {
     for (i,p) in parameters.iter().enumerate(){let point=pos2(lerp(area.x_range(),position(f64::from(p.frequency))),y(p.gain));painter.circle_filled(point,7.,if i==selected&&ui.is_enabled(){TEXT()}else{MUTED()});
         if i==0{painter.line_segment([point-vec2(3.,0.),point+vec2(3.,0.)],Stroke::new(1.,CANVAS()));painter.line_segment([point-vec2(1.,3.),point+vec2(2.,0.)],Stroke::new(1.,CANVAS()));}
         else{painter.text(point,Align2::CENTER_CENTER,i.to_string(),FontId::proportional(10.),CANVAS());}
+    }
+    if coordinate_entry {
+        crate::ui::graph_points::edit(ui, selected_id.with("coordinates"), hit, ["Hz", "dB"], true, |&i, old, [hz, db]| {
+            if !(24.0..=19000.0).contains(&hz) || !(-24.0..=24.0).contains(&db) { return false; }
+            let p = parameters[i];
+            if old != [f64::from(p.frequency), f64::from(p.gain)] { return false; }
+            selected = i;
+            ui.ctx().data_mut(|d| d.insert_temp(selected_id, i));
+            let band = if i == 0 { &mut value["lowShelf"] } else { &mut value["filters"][i-1] };
+            if hz != old[0] { band["freq"] = json!(hz as f32); }
+            if db != old[1] { band["gain"] = json!(db as f32); }
+            true
+        });
     }
     selected
 }

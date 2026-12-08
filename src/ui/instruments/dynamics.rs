@@ -40,6 +40,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let colors = crate::ui::track_color::TrackColors::new(app.editor.current_track());
     let pointer = ui.input(|i| i.pointer.press_origin().or(i.pointer.hover_pos()));
     let mut hit = None;
+    let mut point_hit = None;
     for reference in app.editor.current_track().visible_references() {
         if let Some(g) = app.editor.project.group(&reference.group_id) {
             for note in &g.notes {
@@ -61,6 +62,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 let color = if active { colors.accent } else { colors.inactive };
                 p.line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, color));
                 p.circle_filled(pos2(left, y), 3.0, color);
+                if app.preferences.graph_coordinate_entry && active && ui.ctx().pointer_hover_pos()
+                    .is_some_and(|pt| canvas.intersect(ui.clip_rect()).contains(pt) && pos2(left,y).distance(pt) < 7.) {
+                    point_hit = Some((note.id, pos2(left, y),
+                        [beats(note.onset + reference.blick_offset), f64::from(value(app,reference.id,note))]));
+                }
                 if active && pointer.is_some_and(|point| canvas.contains(point)
                     && point.x >= left - 7.0 && point.x <= right && (point.y-y).abs() <= 7.0) {
                     hit = Some((g.uuid.clone(), note.id));
@@ -69,5 +75,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     }
     edit::update(app, ui, &response, values, hit);
+    if app.preferences.graph_coordinate_entry && !app.editor.is_editing() {
+        let scope = response.id.with((app.editor.track, app.editor.reference, app.editor.revision));
+        crate::ui::graph_points::edit(ui, scope, point_hit, [crate::i18n::t("Beat"), "Y"], false, |&note, old, next| {
+            if !(0.0..=1.).contains(&next[1]) { return false; }
+            if old == next { return true; }
+            if !app.editor.group().is_some_and(|g| g.notes.iter().any(|n| n.id == note)) { return false; }
+            app.editor.begin(crate::i18n::t("Dynamics"));
+            if let Some(n) = app.editor.group_mut().and_then(|g| g.notes.iter_mut().find(|n| n.id == note)) {
+                n.attributes.insert("dynamic".into(), serde_json::json!(next[1] as f32));
+            }
+            app.editor.finish();
+            true
+        });
+    }
     timeline::playhead_line(ui, canvas, &app.view.piano, app.editor.transport.position);
 }

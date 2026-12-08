@@ -2,7 +2,7 @@ use super::widgets::section;
 use crate::ui::theme::*;
 use eframe::egui::*;
 
-pub(super) fn show(ui: &mut Ui) {
+pub(super) fn show(app: &mut crate::app::App, ui: &mut Ui) {
     for (title, entries) in [
         (
             crate::i18n::t("工程"),
@@ -56,10 +56,7 @@ pub(super) fn show(ui: &mut Ui) {
             binding(ui, label, key);
         }
     }
-    section(ui, crate::i18n::t("Articulation"));
-    for (label, key) in crate::ui::instruments::articulation::shortcut_labels() {
-        binding(ui, &label, key);
-    }
+    super::articulation_shortcuts::show(app, ui);
 }
 
 fn binding(ui: &mut Ui, label: &str, key: &str) {

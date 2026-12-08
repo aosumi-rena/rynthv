@@ -314,7 +314,7 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     } else if command(Key::Z, ctrl) {
         app.editor.undo();
     }
-    if !app.editor.current_track().is_instrument() && !super::lanes::parameter_active(app) && !super::phonemes::phoneme_active(app)
+    if !super::lanes::parameter_active(app) && !super::phonemes::phoneme_active(app)
         && super::piano::anchor_keyboard(app, ctx) {
         return;
     }
@@ -363,14 +363,14 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
         app.piano_tool = super::piano::Tool::NoteDraw;
         app.status.clear();
     }
-    if !app.editor.current_track().is_instrument() && command(Key::Num3, Modifiers::ALT) {
+    if command(Key::Num3, Modifiers::ALT) {
         app.commit_lyric();
         app.editor.selected.clear();
         app.piano_tool = super::piano::Tool::PitchAnchor;
         app.show_pitch = true;
         app.status.clear();
     }
-    if !app.editor.current_track().is_instrument() && command(Key::Num4, Modifiers::ALT) {
+    if command(Key::Num4, Modifiers::ALT) {
         app.commit_lyric();
         app.piano_tool = super::piano::Tool::PitchDraw;
         app.show_pitch = true;

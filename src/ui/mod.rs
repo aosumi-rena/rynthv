@@ -16,6 +16,7 @@ pub mod instrumental;
 pub mod instruments;
 mod lane_tabs;
 mod graph_surface;
+mod graph_points;
 mod knob;
 pub(crate) mod slider;
 pub mod lanes;

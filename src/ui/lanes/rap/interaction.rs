@@ -30,6 +30,31 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, cells: &[Cell]) 
     if ui.input(|i| i.pointer.hover_pos()).and_then(hit).is_some() {
         ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
     }
+    if app.preferences.graph_coordinate_entry && !app.editor.is_editing() && app.gesture.is_none() {
+        let hovered = ui.ctx().pointer_hover_pos().filter(|p| ui.clip_rect().contains(*p)).and_then(|p| {
+            cells.iter().filter(|c| c.editable).find_map(|c| {
+                let tip = c.point(1.).distance(p) < 6.;
+                let at = c.point(if tip { 1. } else { 0. });
+                if at.distance(p) >= 6. { return None; }
+                let beat = crate::ui::timeline::beat_at(c.area, &app.view.piano, at.x);
+                Some(((c.note.id, tip), at, [beat, f64::from(if tip { c.intonation } else { c.tone })]))
+            })
+        });
+        let scope = response.id.with(("rap-coordinates", app.editor.track, app.editor.reference, app.editor.revision));
+        crate::ui::graph_points::edit(ui, scope, hovered, [crate::i18n::t("Beat"), "Y"], false, |&(id, tip), old, new| {
+            let Some(c) = cells.iter().find(|c| c.editable && c.note.id == id) else { return false; };
+            let parameter = if tip { PerformanceParameter::RapIntonation } else { PerformanceParameter::RapTone };
+            if old == new { return true; }
+            app.editor.begin(crate::i18n::t("移动参数控制点"));
+            if app.editor.set_note_rap_control(&c.reference.group_id, id, parameter, Some(new[1] as f32)) {
+                app.editor.finish();
+                true
+            } else {
+                app.editor.cancel();
+                false
+            }
+        });
+    }
     if response.drag_started_by(PointerButton::Primary)
         && app.gesture.is_none()
         && !app.editor.is_editing()

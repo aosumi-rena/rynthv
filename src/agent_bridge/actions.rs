@@ -144,13 +144,11 @@ fn read(q: &Request, e: &Editor, s: &Runtime) -> Result<Value> {
             let Some(o) = output else {
                 return Ok(json!({"available":false,"busy":busy,"total":0,"valuesHz":[]}));
             };
-            let values = if q.args.get("memberIndex").is_some() {
-                o.member_pitch.get(index(q, "memberIndex")).ok_or(MISSING)?
-            } else {
-                &o.pitch
-            };
+            if o.voices.is_empty() {return Ok(json!({"available":false,"busy":busy,"total":0,"valuesHz":[]}));}
+            let voice=o.voices.get(index(q,"voiceIndex")).ok_or(MISSING)?;
+            let values=voice.players.get(index(q,"memberIndex")).ok_or(MISSING)?;
             let range = page(q, values.len());
-            json!({"available":!values.is_empty(),"busy":busy,"total":values.len(),"memberCount":o.member_pitch.len(),
+            json!({"available":!values.is_empty(),"busy":busy,"total":values.len(),"memberCount":voice.players.len(),"voiceCount":o.voices.len(),"noteCount":voice.notes.len(),
                 "start":range.start+1,"originSeconds":o.origin,"frameSeconds":0.005,"valuesHz":&values[range]})
         }
         _ => return Err(INVALID),

@@ -27,7 +27,7 @@ pub(crate) fn apply_link(project:&mut Project,source:u64,before:&Value,after:&Va
 
 #[derive(Clone)]
 struct Drag {original:[f32;2],current:[f32;2],origin:Pos2,frame:u64}
-pub(super) fn show(ui:&mut Ui,value:&mut Value,linked:&mut bool,color:Color32) {
+pub(super) fn show(ui:&mut Ui,value:&mut Value,linked:&mut bool,color:Color32,coordinate_entry:bool) {
     ui.checkbox(linked,crate::i18n::t("Link settings across all tracks"));
     let width=ui.available_width();
     let (rect,_)=ui.allocate_exact_size(vec2(width,width*0.68),Sense::hover());
@@ -65,6 +65,16 @@ pub(super) fn show(ui:&mut Ui,value:&mut Value,linked:&mut bool,color:Color32) {
         for offset in [-16.,16.] {Icon::Microphone.paint(ui,Rect::from_center_size(rect.center_bottom()+vec2(offset,-20.),vec2(19.,27.)),MUTED());}
         p.circle_filled(position(current),6.,color);
         p.text(rect.right_bottom()-vec2(8.,16.),Align2::RIGHT_CENTER,format!("{size}×{size}m"),FontId::proportional(10.),MUTED());
+    }
+    if coordinate_entry {
+        let hit = response.hovered().then_some(((), position(current), current.map(f64::from)));
+        crate::ui::graph_points::edit(ui, id.with("coordinates"), hit, ["X (m)", "Y (m)"], true, |_, old, [x,y]| {
+            let half = f64::from(size) / 2.;
+            if old != current.map(f64::from) || !(-half..=half).contains(&x) || !(0.0..=half).contains(&y) { return false; }
+            if old[0] != x { value["positionX"] = json!(x as f32); }
+            if old[1] != y { value["positionY"] = json!(y as f32); }
+            true
+        });
     }
     super::knobs(ui,value,&[("size","Room Size",super::scale(5.,30.,15.,0.1,false," m")),
         ("reflectionGain","Reflection",super::scale(-15.,15.,0.,0.1,false," dB"))],None);

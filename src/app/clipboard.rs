@@ -14,6 +14,7 @@ impl App {
             let has=|key:&str|data.parameters.get(key).is_some_and(|curve|!curve.points.is_empty());
             if !point&&!has("toneShift")&&!has("voicing") {return Ok(());}
             let Some(reference)=editor.paste_destination(data,at) else {return Ok(());};
+            if editor.current_track().is_instrument() { return Ok(()); }
             let selected=runtime.resolve_voice(editor.current_track(),reference)?;
             let family=selected.as_ref().and_then(|key|runtime.library.entry(key)).and_then(|entry|entry.family);
             if point&&family.is_some_and(|family|family!=VoiceFamily::Sv2) {

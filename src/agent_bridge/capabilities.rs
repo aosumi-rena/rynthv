@@ -133,7 +133,7 @@ const ACTIONS: &[Action] = &[
         "get_rendered_instrument_pitch",
         "Read published instrument pitch frames in Hz at 200 Hz.",
         GROUP,
-        &["start", "limit", "memberIndex"],
+        &["start", "limit", "memberIndex", "voiceIndex"],
         &[],
     ),
     action(

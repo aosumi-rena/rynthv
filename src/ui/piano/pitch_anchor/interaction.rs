@@ -55,7 +55,9 @@ pub(in crate::ui::piano) fn interaction(
         && can_add_points(app)
     {
         app.commit_lyric();
-        let (time, pitch) = geometry::sample(app, canvas, &reference, pointer);
+        let (_, pitch) = geometry::sample(app, canvas, &reference, pointer);
+        let time = crate::ui::graph_points::time(app, beat_at(canvas, &app.view.piano, pointer.x))
+            .clamp(reference.blick_absolute_begin, reference.visible_end()).saturating_sub(reference.blick_offset);
         let point = PitchPoint::new(time, pitch);
         anchor_clear(app);
         app.editor.begin(crate::i18n::t("创建音高控制点"));

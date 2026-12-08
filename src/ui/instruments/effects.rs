@@ -75,10 +75,10 @@ pub fn show(app:&mut App,ui:&mut Ui) {
         });
         if !app.editor.current_track().is_instrument(){
             let color=room::color(app);
-            section(ui,"room","Room Sound",&mut value["room"],|ui,v|room::show(ui,v,&mut linked,color));
+            section(ui,"room","Room Sound",&mut value["room"],|ui,v|room::show(ui,v,&mut linked,color,app.preferences.graph_coordinate_entry));
         }
         section(ui,"eq","Equalizer",&mut value["postRoomEq"],|ui,v|{
-            let selected=graphs::equalizer(ui,v);
+            let selected=graphs::equalizer(ui,v,app.preferences.graph_coordinate_entry);
             let p=if selected==0 {&mut v["lowShelf"]}else{&mut v["filters"][selected-1]};
             knobs(ui,p,&[("freq","Freq.",scale(24.,19000.,if selected==0{25.}else{[117.7,692.8,4077.7][selected-1]},0.1,true," Hz")),
                 ("gain","Effects_Gain",scale(-24.,24.,0.,0.1,false," dB")),

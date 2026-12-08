@@ -7,6 +7,7 @@ mod vocoder;
 mod waveform;
 mod preferences;
 mod shortcuts;
+mod articulation_shortcuts;
 mod widgets;
 
 use crate::{
@@ -70,6 +71,7 @@ impl Page {
 pub fn show(app: &mut App, ctx: &Context) {
     let id = Id::new("settings-page");
     let mut page = ctx.data_mut(|data| data.get_temp::<Page>(id).unwrap_or_default());
+    let previous_page = page;
     let size = (ctx.content_rect().size() - vec2(40.0, 48.0))
         .min(vec2(800.0, 610.0))
         .max(vec2(240.0, 240.0));
@@ -166,7 +168,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         Page::Recording => recording::show(app, ui),
                         Page::Rendering => pages::rendering(app, ui),
         Page::Experiments => experiments::show(app,ui),
-                        Page::Shortcuts => shortcuts::show(ui),
+                        Page::Shortcuts => shortcuts::show(app,ui),
                     }
                 });
         });
@@ -176,6 +178,9 @@ pub fn show(app: &mut App, ctx: &Context) {
     }
     if close || (modal.is_top_modal && !modal.any_popup_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
         app.settings = false;
+    }
+    if !app.settings || page != previous_page {
+        articulation_shortcuts::cancel(ctx);
     }
 }
 

@@ -113,6 +113,8 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
             });
     });
     toggle(ui, crate::i18n::t("三连音网格"), &mut app.view.triplet);
+    toggle(ui, crate::i18n::t("Snap new graph points to the grid"), &mut app.preferences.snap_graph_points);
+    toggle(ui, crate::i18n::t("Edit point coordinates on hover"), &mut app.preferences.graph_coordinate_entry);
     section(ui, crate::i18n::t("显示"));
     toggle(ui, crate::i18n::t("显示音高线"), &mut app.show_pitch);
     toggle(ui, crate::i18n::t("显示波形"), &mut app.show_waveform);

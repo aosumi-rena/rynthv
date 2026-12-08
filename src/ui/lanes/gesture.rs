@@ -62,7 +62,9 @@ pub(super) fn interaction(
             points: BTreeMap::from([first]),
             first,
             last: first,
-            guard: if lane.tool == CurveTool::Line {
+            guard: if app.preferences.snap_graph_points {
+                ticks(app.view.step())
+            } else if lane.tool == CurveTool::Line {
                 QUARTER / 40
             } else {
                 QUARTER / 64
@@ -105,7 +107,7 @@ pub(super) fn interaction(
     }
 }
 fn sample(app: &App, canvas: Rect, lane: &Lane, reference: &GroupRef, p: Pos2) -> (i64, f64) {
-    let time = ticks(beat_at(canvas, &app.view.piano, p.x)).max(0)
+    let time = crate::ui::graph_points::time(app, beat_at(canvas, &app.view.piano, p.x)).max(0)
         .saturating_sub(reference.blick_offset);
     let (lo, hi) = geometry::lane_range(app,lane);
     let (allowed_lo, allowed_hi) = super::accepted_parameter_range(app,&lane.foreground);
@@ -127,14 +129,23 @@ fn apply(app: &mut App, g: &CurveGesture) {
     let low = left.saturating_sub(g.guard).max(begin);
     let high = right.saturating_add(g.guard).min(end);
     let mut curve = g.original.clone();
-    curve.points.retain(|p| p.0 < low || p.0 > high);
-    if low < left {
+    let snap = app.preferences.snap_graph_points;
+    let before = curve.points.partition_point(|p| p.0 < left);
+    let after = curve.points.partition_point(|p| p.0 <= right);
+    let add_left = !snap || before == 0 || curve.points[before - 1].0 < low;
+    let add_right = !snap || curve.points.get(after).is_none_or(|p| p.0 > high);
+    if snap {
+        curve.points.drain(before..after);
+    } else {
+        curve.points.retain(|p| p.0 < low || p.0 > high);
+    }
+    if low < left && add_left {
         curve.insert(
             low,
             guard_value(low),
         );
     }
-    if high > right {
+    if high > right && add_right {
         curve.insert(
             high,
             guard_value(high),

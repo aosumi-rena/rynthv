@@ -15,9 +15,8 @@ pub fn show(app: &App, ui: &Ui, r: Rect, pitch: bool) {
         if output.track != app.editor.track {
             continue;
         }
-        let curves:Vec<&[f32]>=if output.member_pitch.len()>1 {
-            output.member_pitch.iter().map(Vec::as_slice).collect()
-        }else{vec![&output.pitch]};
+        let curves:Vec<&[f32]>=output.voices.iter().flat_map(|voice| &voice.players)
+            .map(Vec::as_slice).collect();
         pitch::draw(app, &p, r, output.origin, &curves);
     }
 }

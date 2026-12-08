@@ -16,6 +16,7 @@ pub(super) mod room_stream;
 mod wave_stream;
 mod wave_replacement;
 mod ensemble;
+mod polyphony;
 mod conditional;
 mod completion;
 mod convolution;
@@ -37,7 +38,7 @@ mod tensor;
 
 pub(super) use catalog::scan;
 pub(super) use wave_replacement::open_waveform;
-pub(super) use ensemble::{prepare, EnsembleStream};
+pub(super) use ensemble::{prepare, prepare_with_pitch, EnsembleStream};
 pub(super) use microphone::Microphones;
 type Result<T> = std::result::Result<T, String>;
 fn fail<T>(message: &str) -> Result<T> {

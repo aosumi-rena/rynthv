@@ -41,6 +41,8 @@ pub(super) fn prepare_member(
     main: &Arc<Archive>,
     aux: &Arc<Archive>,
     wave_archive: Arc<Archive>,
+    edits: Option<&super::super::pitch::PitchEdits>,
+    pitch_ready: &mut dyn FnMut(&[f32]) -> Result<()>,
 ) -> Result<WaveStream> {
     let protocol = super::protocol::Protocol::from_main(main)?;
     let recs = score::records(&notes)?;
@@ -122,7 +124,14 @@ pub(super) fn prepare_member(
         score::pitch_features(&notes, &recs, &pitch_encoded, &timing, settings.trill_vibrato, players)
     };
     let raw = take(stage(4, main, vec![(200, pf), (201, ps)], &[])?, 210)?;
-    let pitch = score::assemble(&raw, &notes, frames);
+    let mut pitch = score::assemble(&raw, &notes, frames);
+    if let Some(edits)=edits.filter(|edits|!edits.controls.is_empty()) {
+        let mut values=pitch.dense();
+        edits.apply(&mut values,&notes)?;
+        pitch=Tensor::new(vec![1,frames,1],values);
+    }
+    let pitch_values=pitch.dense();
+    pitch_ready(&pitch_values)?;
     let (lf, ls, mut controls) =
         score::latent_features(&notes, &recs, &latent_encoded, &timing, &pitch, frames, players);
     if protocol.explicit_vibrato() {
@@ -160,7 +169,7 @@ pub(super) fn prepare_member(
         Tensor::concat(&[&physical520, &physical540, &pitch2, &physical530, &clock], 2)?
     };
     let mut stream=WaveStream::new(wave_archive, wave_input,
-        score::wave_seeds(&notes, frames, ambient), pitch.dense());
+        score::wave_seeds(&notes, frames, ambient), pitch_values);
     stream.controls=effective_controls;
     Ok(stream)
 }

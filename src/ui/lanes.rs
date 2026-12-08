@@ -256,21 +256,15 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         (time, value as f32 as f64)
     };
     let nearest = |p: Pos2, app: &App| {
-        app.editor
-            .group()
-            .unwrap()
-            .automation(&lane.foreground)
-            .and_then(|curve| {
-                curve
-                    .points
-                    .iter()
-                    .find(|(t, v)| {
-                        pos2(x_at(canvas, &app.view.piano, beats(t.saturating_add(offset))), y_for(*v))
-                                .distance(p)
-                                < 8.0
-                    })
-                    .map(|p| p.0)
-            })
+        let points = &app.editor.automation(&lane.foreground)?.points;
+        let local_time = |x| ticks(beat_at(canvas, &app.view.piano, x)).saturating_sub(offset);
+        let first = points.partition_point(|a| a.0 < local_time(p.x - 8.));
+        let end = local_time(p.x + 8.);
+        points[first..].iter().take_while(|a| a.0 <= end).filter_map(|&(t, v)| {
+            let point = pos2(x_at(canvas, &app.view.piano, beats(t.saturating_add(offset))), y_for(v));
+            let d = point.distance_sq(p);
+            (d < 64.).then_some((d, t))
+        }).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, t)| t)
     };
     gesture::interaction(app, ui, &response, canvas, &lane, group_clip);
     if lane.tool == CurveTool::Point
@@ -278,7 +272,8 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         && let Some(p) = response.interact_pointer_pos()
         && group_clip.contains(p)
     {
-        let (t, v) = point_from(p, app);
+        let (_, v) = point_from(p, app);
+        let t = super::graph_points::time(app, beat_at(canvas, &app.view.piano, p.x)).max(0).saturating_sub(offset);
         app.editor.begin(crate::i18n::t("添加参数控制点"));
         app.editor
             .group_mut()
@@ -302,6 +297,37 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     }
     if lane.tool == CurveTool::Point && response.drag_stopped_by(PointerButton::Primary) {
         selection::finish_drag(app,true);
+    }
+    if app.preferences.graph_coordinate_entry && app.gesture.is_none() && !app.editor.is_editing() {
+        let hit = ui.ctx().pointer_hover_pos().filter(|p| canvas.intersect(ui.clip_rect()).contains(*p))
+            .and_then(|p| nearest(p, app))
+            .and_then(|time| {
+                let points = &app.editor.automation(&lane.foreground)?.points;
+                let (_, value) = points[points.binary_search_by_key(&time, |p| p.0).ok()?];
+                let beat = beats(time.checked_add(offset)?);
+                Some((time, pos2(x_at(canvas, &app.view.piano, beat), y_for(value)), [beat, value]))
+            });
+        let scope = response.id.with((reference.id, &reference.group_id, lane.foreground.key(), app.editor.revision));
+        super::graph_points::edit(ui, scope, hit, [crate::i18n::t("Beat"), "Y"], true, |&old, _, [x, y]| {
+            let (lo, hi) = accepted_parameter_range(app, &lane.foreground);
+            if x < 0. || x >= beats(i64::MAX) || !(lo..=hi).contains(&y) { return false; }
+            let Some(time) = ticks(x).checked_sub(offset) else { return false; };
+            let Some(mut curve) = app.editor.automation(&lane.foreground).cloned() else { return false; };
+            let Ok(index) = curve.points.binary_search_by_key(&old, |p| p.0) else { return false; };
+            if time != old && curve.points.binary_search_by_key(&time, |p| p.0).is_ok() { return false; }
+            if curve.points[index] == (time, y) { return true; }
+            curve.points.remove(index);
+            curve.insert(time, y);
+            app.editor.begin(crate::i18n::t("移动参数控制点"));
+            if app.editor.replace_automation_points(&lane.foreground, curve.points).is_err() {
+                app.editor.cancel();
+                return false;
+            }
+            app.editor.finish();
+            selection::activate(app, &lane);
+            selection::select(app, Some(time), false);
+            true
+        });
     }
     response.context_menu(|ui| {
         selection::menu(app,ui);

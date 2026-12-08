@@ -47,6 +47,12 @@ pub(super) fn extract(
     if time.0 > time.1 || !pitch.0.is_finite() || !pitch.1.is_finite() || pitch.0 > pitch.1 {
         return result;
     }
+    if app.editor.current_track().is_instrument() {
+        let bounds = Bounds {time,pitch,tolerance:VERTICAL_TOLERANCE};
+        let exclusions:Vec<_>=super::controls(app).iter().filter_map(exclusion).collect();
+        instrument_collect(app,reference,(time.0.saturating_add(reference.blick_offset),time.1.saturating_add(reference.blick_offset)),bounds,&exclusions,None,&mut result);
+        return result;
+    }
     let owner = OwnerId::new(reference.id);
     let Some(group) = app.editor.project.group(&reference.group_id) else {
         return result;
@@ -117,6 +123,21 @@ fn exclusion(control: &PitchControl) -> Option<Bounds> {
 pub(crate) fn trace_selection(app: &App, tolerance: f64) -> Result<Option<Vec<PitchPoint>>, String> {
     let reference = app.editor.active_ref().ok_or("No active note group")?;
     let group = app.editor.group().ok_or("No active note group")?;
+    if app.editor.current_track().is_instrument() {
+        if let Some(error)=app.synthesis.instruments.errors.get(&reference.id) {return Err(error.clone());}
+        let Some(output)=app.synthesis.instruments.outputs.get(&reference.id) else {return Ok(None)};
+        let exclusions:Vec<_>=group.pitch_controls.iter().filter_map(exclusion).collect();
+        let mut result=Vec::new();
+        for note in group.notes.iter().filter(|n|app.editor.selected.contains(&n.id)&&!n.muted()) {
+            let Some(interval)=reference.note_range(note) else {continue};
+            if !output.voices.iter().any(|voice|voice.notes.contains(&note.id)&&voice.players.first().is_some_and(|curve|!curve.is_empty())) {return Ok(None);}
+            let bounds=Bounds {time:(interval.0.saturating_sub(reference.blick_offset),interval.1.saturating_sub(reference.blick_offset)),pitch:(f64::NEG_INFINITY,f64::INFINITY),tolerance};
+            instrument_collect(app,reference,interval,bounds,&exclusions,Some(note.id),&mut result);
+        }
+        result.sort_by(|a,b|a.pos.cmp(&b.pos).then_with(||a.pitch.total_cmp(&b.pitch)));
+        result.dedup_by(|a,b|a.pos==b.pos&&a.pitch==b.pitch);
+        return Ok(Some(result));
+    }
     let owner = OwnerId::new(reference.id);
     let requests = &app.synthesis.planner.plan().requests;
     let mut pieces: Vec<_> = app.synthesis.visuals(owner).flat_map(|v| v.pieces()).collect();
@@ -290,4 +311,26 @@ fn residual(left: Sample, right: Sample, point: Sample) -> f64 {
 
     let time = (point_time + offset * COMPARISON_STEP as f64).clamp(0.0, span);
     (left.pitch + slope * time - point.pitch).abs()
+}
+
+fn instrument_collect(app:&App,reference:&GroupRef,interval:(i64,i64),bounds:Bounds,
+    exclusions:&[Bounds],note:Option<u64>,result:&mut Vec<PitchPoint>) {
+    let Some(output)=app.synthesis.instruments.outputs.get(&reference.id) else {return};
+    let Ok(transpose)=crate::synthesis::instruments::tuning_transposition(reference) else {return};
+    for voice in &output.voices {
+        if note.is_some_and(|note|!voice.notes.contains(&note)) {continue;}
+        let Some(curve)=voice.players.first() else {continue};
+        let first=((app.editor.project.time.seconds_at(interval.0)-output.origin)*200.).ceil().max(0.) as usize;
+        let end=((app.editor.project.time.seconds_at(interval.1)-output.origin)*200.).ceil().max(0.) as usize;
+        let mut samples=Vec::new();
+        for (frame,&hz) in curve.iter().enumerate().take(end).skip(first) {
+            if !hz.is_finite()||hz<=0.0 {emit(&mut samples,bounds,exclusions,result);continue;}
+            let time=app.editor.project.time.position_at(output.origin+frame as f64/200.).saturating_sub(reference.blick_offset);
+            let pitch=69.+12.*(f64::from(hz)/440.).log2()-f64::from(reference.pitch_offset)-transpose;
+            if samples.last().is_some_and(|last:&Sample|time<=last.time) {continue;}
+            samples.push(Sample {time,pitch});
+            if samples.len()==SAMPLE_BATCH {let last=*samples.last().unwrap();emit(&mut samples,bounds,exclusions,result);samples.push(last);}
+        }
+        emit(&mut samples,bounds,exclusions,result);
+    }
 }

@@ -15,7 +15,8 @@ pub struct Dialog {
     reference: EntityId,
     revision: u64,
     selection: BTreeSet<EntityId>,
-    voice: VoiceSelection,
+    voice: Option<VoiceSelection>,
+    instrument: Option<crate::model::InstrumentSelection>,
     sensitivity: f64,
     poll: Option<Instant>,
 }
@@ -23,7 +24,6 @@ pub struct Dialog {
 pub fn available(app: &App) -> bool {
     !app.editor.is_editing()
         && !app.editor.current_track().is_instrumental()
-        && !app.editor.current_track().is_instrument()
         && app.editor.active_ref().is_some_and(|reference| {
             !reference.mute
                 && app.editor.notes().iter().any(|n| {
@@ -32,10 +32,10 @@ pub fn available(app: &App) -> bool {
                         && reference.note_range(n).is_some()
                 })
         })
-        && app
+        && (app.editor.current_track().is_instrument() || app
             .voice_selection()
             .and_then(|key| app.synthesis.library.entry(&key).and_then(|e| e.family))
-            == Some(VoiceFamily::Sv2)
+            == Some(VoiceFamily::Sv2))
 }
 
 pub fn open(app: &mut App) {
@@ -48,7 +48,8 @@ pub fn open(app: &mut App) {
         reference: app.editor.active_ref().unwrap().id,
         revision: app.editor.revision,
         selection: app.editor.selected.clone(),
-        voice: app.voice_selection().unwrap(),
+        voice: app.voice_selection(),
+        instrument: app.synthesis.instruments.for_track(app.editor.current_track()).map(|entry|entry.selection.clone()),
         sensitivity: 0.5,
         poll: None,
     });
@@ -62,7 +63,8 @@ pub fn show(app: &mut App, ctx: &Context) {
         || app.editor.revision != dialog.revision
         || app.editor.reference != Some(dialog.reference)
         || app.editor.selected != dialog.selection
-        || app.voice_selection().as_ref() != Some(&dialog.voice)
+        || app.voice_selection() != dialog.voice
+        || app.synthesis.instruments.for_track(app.editor.current_track()).map(|entry|entry.selection.clone()) != dialog.instrument
         || !available(app)
     {
         return;
@@ -80,14 +82,18 @@ pub fn show(app: &mut App, ctx: &Context) {
             if dialog.poll.is_some() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(crate::i18n::t("正在合成歌声"));
+                    ui.label(crate::i18n::t(if dialog.instrument.is_some() {
+                        "Rendering Instrument"
+                    } else {
+                        "正在合成歌声"
+                    }));
                 });
             } else {
                 ui.add(Slider::new(&mut dialog.sensitivity, 0.0..=1.0).show_value(false));
                 ui.horizontal(|ui| {
-                    ui.weak(crate::i18n::t("More points"));
+                    ui.weak(crate::i18n::t("Fewer points"));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.weak(crate::i18n::t("Fewer points"));
+                        ui.weak(crate::i18n::t("More points"));
                     });
                 });
             }
@@ -119,7 +125,10 @@ pub fn show(app: &mut App, ctx: &Context) {
     }
     if let Some(next) = dialog.poll {
         if Instant::now() >= next {
-            let rendering = if let Some(error) =
+            let tolerance = 0.04 + 0.8 * (1.0 - dialog.sensitivity).powi(2);
+            let rendering = if app.editor.current_track().is_instrument() {
+                piano::trace_selection(app, tolerance)
+            } else if let Some(error) =
                 app.voice_error().or_else(|| app.synthesis.project_error())
             {
                 Err(error.to_owned())
@@ -129,7 +138,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             {
                 Err(crate::i18n::t("The selected notes have no rendered pitch curve yet").into())
             } else {
-                piano::trace_selection(app, 0.04 + 0.8 * dialog.sensitivity.powi(2))
+                piano::trace_selection(app, tolerance)
             };
             match rendering {
                 Ok(Some(points)) => {

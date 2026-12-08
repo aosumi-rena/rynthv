@@ -4,6 +4,7 @@ mod extract;
 mod geometry;
 mod gesture;
 mod interaction;
+pub(super) mod coordinates;
 mod transform;
 pub(crate) use extract::trace_selection;
 
@@ -130,6 +131,7 @@ fn blocked(app: &App, ctx: &Context) -> bool {
 }
 
 fn can_add_points(app: &mut App) -> bool {
+    if app.editor.current_track().is_instrument() { return true; }
     let family = app.voice_selection().and_then(|key| {
         app.synthesis
             .library

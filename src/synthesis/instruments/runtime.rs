@@ -14,8 +14,7 @@ use std::{
 pub struct Output {
     pub track: u64,
     pub source: super::mixing::Source,
-    pub pitch: Vec<f32>,
-    pub member_pitch: Vec<Vec<f32>>,
+    pub voices: Vec<super::PitchVoice>,
     pub origin: f64,
     pub controls: BTreeMap<u64, super::EffectiveNote>,
 }
@@ -25,6 +24,7 @@ struct Request {
     notes: Vec<Value>,
     ambient: u32,
     players: usize,
+    pitch: super::PitchEdits,
     offset: i64,
     prepared: Option<Box<backend::EnsembleStream>>,
     waveform: Result<Option<WaveFile>, String>,
@@ -49,7 +49,7 @@ impl WaveFile {
         Ok(Self { path, length: metadata.len(), modified: metadata.modified().map_err(|e| e.to_string())? })
     }
 }
-enum Update { Prepared(Vec<f32>,Vec<Vec<f32>>,Vec<super::EffectiveNote>), Source(usize, Arc<[f32]>), Yield(Request), Complete }
+enum Update { Pitch(usize,usize,Vec<u64>,Vec<f32>), Prepared(Vec<super::EffectiveNote>), Source(usize, Arc<[f32]>), Yield(Request), Complete }
 struct Job {
     reference: u64,
     hash: u64,
@@ -258,10 +258,17 @@ impl Instruments {
             let reference=job.reference;
             if self.hashes.get(&job.reference) == Some(&job.hash) {
                 match result {
-                    Ok(Update::Prepared(pitch,members,controls)) => {
+                    Ok(Update::Pitch(voice,player,notes,pitch)) => {
                         if let Some(output)=self.outputs.get_mut(&reference) {
-                            output.source.control_frames=pitch.len();output.pitch=pitch;
-                            output.member_pitch=members;
+                            output.source.control_frames=output.source.control_frames.max(pitch.len());
+                            output.voices.resize_with(voice+1,Default::default);
+                            let target=&mut output.voices[voice];
+                            target.notes=notes;target.players.resize_with(player+1,Vec::new);
+                            target.players[player]=pitch;
+                        }
+                    }
+                    Ok(Update::Prepared(controls)) => {
+                        if let Some(output)=self.outputs.get_mut(&reference) {
                             output.controls=controls.into_iter().map(|c|(c.id,c)).collect();
                         }
                     }
@@ -298,8 +305,12 @@ impl Instruments {
                     if request.prepared.is_none(){
                         let waveform = request.waveform.as_ref().map_err(Clone::clone)?
                             .as_ref().map(|source| source.path.as_path());
-                        let prepared=backend::prepare(&settings,&request.entry,std::mem::take(&mut request.notes),request.ambient,request.players,stop.clone(),waveform)?;
-                        tx.send(Ok(Update::Prepared(prepared.pitch.clone(),prepared.member_pitch.clone(),prepared.controls.clone()))).map_err(|_|"Instrument render cancelled")?;wake.request_repaint();
+                        let prepared=backend::prepare_with_pitch(&settings,&request.entry,std::mem::take(&mut request.notes),request.ambient,request.players,stop.clone(),waveform,Some(&request.pitch),
+                            &mut |voice,player,notes,pitch| {
+                                tx.send(Ok(Update::Pitch(voice,player,notes.to_vec(),pitch.to_vec()))).map_err(|_|"Instrument render cancelled")?;
+                                wake.request_repaint();Ok(())
+                            })?;
+                        tx.send(Ok(Update::Prepared(prepared.controls.clone()))).map_err(|_|"Instrument render cancelled")?;wake.request_repaint();
                         request.prepared=Some(Box::new(prepared));
                     }
                     let prepared=request.prepared.as_mut().unwrap();
@@ -461,6 +472,9 @@ impl Instruments {
                 for n in &mut notes {
                     n["start"] = json!(n["start"].as_i64().unwrap() - first + 100);
                 }
+                let pitch=super::PitchEdits {controls:group.pitch_controls.clone(),time:project.time.clone(),
+                    offset:reference.blick_offset,origin:offset as f64/48000.,
+                    transpose:f64::from(reference.pitch_offset)+transpose};
                 let encoded = serde_json::to_vec(&(
                     selected,
                     offset,
@@ -472,6 +486,7 @@ impl Instruments {
                     &waveform,
                     zero_gru_weights,
                     self.settings.trill_vibrato,
+                    &pitch,
                     entry
                         .auxiliary
                         .as_ref()
@@ -501,14 +516,10 @@ impl Instruments {
                 if self.job.as_ref().is_some_and(|j| j.reference == id) {
                     self.job = None;
                 }
-                let last = notes.last().unwrap();
-                let end =
-                    ((last["start"].as_i64().unwrap() + last["length"].as_i64().unwrap() + 100)
-                        * 240
-                        + offset)
-                        .max(0) as usize;
+                let end=notes.iter().map(|note|(note["start"].as_i64().unwrap()+note["length"].as_i64().unwrap()+100)*240+offset)
+                    .max().unwrap().max(0) as usize;
                 self.pending.insert(id, offset.max(0) as usize..end);
-                self.outputs.insert(id,Output {track:track.id,origin:offset as f64/48000.,pitch:Vec::new(),member_pitch:Vec::new(),controls:BTreeMap::new(),
+                self.outputs.insert(id,Output {track:track.id,origin:offset as f64/48000.,voices:Vec::new(),controls:BTreeMap::new(),
                     source:super::mixing::Source {origin:offset,expected_end:end as i64,players,..Default::default()}});
                 self.requests.insert(
                     id,
@@ -516,6 +527,7 @@ impl Instruments {
                         hash,
                         entry: entry.clone(),
                         notes,
+                        pitch,
                         ambient: config.ambient_seed,
                         players,
                         offset,

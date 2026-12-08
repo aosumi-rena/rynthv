@@ -20,12 +20,12 @@ pub(super) fn request(app:&App,args:&[Value])->Result<Value,String>{
         if interval<=0.{return Err("Pitch sampling interval must be positive".into());}
         if track.is_instrument(){
             let Some(output)=app.synthesis.instruments.outputs.get(&reference.id)else{return Ok(json!([]));};
-            if output.pitch.is_empty(){return Ok(json!([]));}
+            let Some(pitch)=output.voices.first().and_then(|voice|voice.players.first()).filter(|pitch|!pitch.is_empty()) else {return Ok(json!([]))};
             let result=(0..count).map(|i|{
                 let seconds=app.editor.project.time.seconds_at((start+interval*i as f64).round()as i64);
                 let at=(seconds-output.origin)*200.;
-                if at<0.||at>=output.pitch.len()as f64{return 0.;}
-                let a=at.floor()as usize;let first=f64::from(output.pitch[a]);let last=f64::from(*output.pitch.get(a+1).unwrap_or(&output.pitch[a]));
+                if at<0.||at>=pitch.len()as f64{return 0.;}
+                let a=at.floor()as usize;let first=f64::from(pitch[a]);let last=f64::from(*pitch.get(a+1).unwrap_or(&pitch[a]));
                 let hz=first+(last-first)*at.fract();if hz>0.{69.+12.*(hz/440.).log2()}else{0.}
             }).collect::<Vec<_>>();return Ok(json!(result));
         }
