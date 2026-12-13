@@ -622,6 +622,7 @@ impl eframe::App for App {
         ui::panels::end_performance_frame(self, &ctx);
         ui::rocoflex::show(self, &ctx);
         if !self.editor.is_editing() {
+            self.synthesis.set_auto_pronunciation_adjustments(self.preferences.auto_pronunciation_adjustments);
             self.synthesis
                 .sync_project(&self.editor.project, self.editor.revision);
         }

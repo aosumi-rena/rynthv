@@ -13,7 +13,7 @@ pub(crate) fn render(bank:&StdBank,notes:&[StdNote],controls:&StdControls,cancel
   let sample_rate=(config.nyquist*2.)as u32;
   cancel(cancellation)?;
   emit(super::RenderProgress::Prepared {origin:score.origin,hop:config.hop as f64,rate:sample_rate,
-   phones:&[],failures:&score.note_failures,pitch:&[]})?;
+   phones:&[],failures:&score.note_failures})?;
   let mono=vec![0.;(duration*sample_rate as f64).ceil()as usize];
   for (i,samples) in mono.chunks(4096).enumerate(){cancel(cancellation)?;
    emit(super::RenderProgress::Pcm {origin:score.origin+(i*4096) as f64/sample_rate as f64,samples})?;}
@@ -21,9 +21,6 @@ pub(crate) fn render(bank:&StdBank,notes:&[StdNote],controls:&StdControls,cancel
  }
  let selected=selection::select(bank,&score,cancellation)?;let(guides,duration)=guides::create(bank,&score,&selected)?;
  let config=&bank.data.config;let count=(duration as f64/config.hop as f64)as usize;ensure((2..=8192).contains(&count),"R1 whole phrase exceeds the bounded frame renderer; split the part at a rest")?;
- emit(super::RenderProgress::Stage(1))?;
- let native=Native::load(&bank.paths.renderer_library)?;let axis=native.noise_axis(config)?;let pitch=Pitch::create(&score)?;
- let published_pitch=control_pitch(&score,&pitch,controls,config.hop,count,cancellation)?;
  let mut phonemes=Vec::new();
  for guide in &guides {
   let(record_index,_)=score.phones[guide.phone_index];let record=&score.records[record_index];
@@ -33,7 +30,11 @@ pub(crate) fn render(bank:&StdBank,notes:&[StdNote],controls:&StdControls,cancel
   }
  }
  emit(super::RenderProgress::Prepared {origin:score.origin,hop:config.hop as f64,rate:(config.nyquist*2.)as u32,
-  phones:&phonemes,failures:&score.note_failures,pitch:&published_pitch})?;
+  phones:&phonemes,failures:&score.note_failures})?;
+ emit(super::RenderProgress::Stage(1))?;
+ let native=Native::load(&bank.paths.renderer_library)?;let axis=native.noise_axis(config)?;let pitch=Pitch::create(&score)?;
+ let published_pitch=control_pitch(&score,&pitch,controls,config.hop,count,cancellation)?;
+ emit(super::RenderProgress::Pitch(&published_pitch))?;
  emit(super::RenderProgress::Stage(2))?;
  let mut canvas=vec![Frame::empty(config);count];let mut cache=HashMap::new();
  for guide in &guides{cancel(cancellation)?;

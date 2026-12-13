@@ -128,6 +128,13 @@ impl Runtime {
         }
     }
 
+    pub fn set_auto_pronunciation_adjustments(&mut self, enabled: bool) {
+        if self.planner.auto_pronunciation_adjustments != enabled {
+            self.planner.auto_pronunciation_adjustments = enabled;
+            self.last_revision = None;
+        }
+    }
+
     pub fn sync_project(&mut self, project: &Project, revision: u64) {
         self.instrumentals.reconcile(project, &self.repaint);
         if self.last_revision == Some(revision)

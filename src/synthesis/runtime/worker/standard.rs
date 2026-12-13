@@ -34,8 +34,7 @@ pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Eve
                         if let Some(live)=&mut state.live {for &mirror in &mirrors {
                             live.prepared(mirror,model.clone()).map_err(crate::synthesis::voice::VoiceError::new)?;
                         }}
-                        for &mirror in &mirrors {let _=events.send(Event::Phonemes {revision:state.revision,owner:mirror,
-                            snapshot:PhonemeSnapshot {input:Arc::clone(&job.request.input),phones:phones.clone()}});}
+                        super::publication::phonemes(&events,state.revision,&mirrors,&job.request.input,&phones);
                     },
                     E::Audio {audio,visuals}=>{
                         super::publication::morph_input(&state.plan,&events,state.revision,&mirrors,Some(Arc::clone(&audio)),None);

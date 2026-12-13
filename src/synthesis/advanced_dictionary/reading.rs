@@ -22,7 +22,7 @@ pub struct ReadingPreview {
 
 impl DictionaryModel {
     pub fn preview_reading(&self, text: &str, selected: Option<&str>, voice: Option<&str>, apply_suggested_singing: bool) -> ReadingPreview {
-        let choices = self.index.get(text).into_iter().flatten().map(|&i| {
+        let choices = self.reading_indices(text).iter().map(|&i| {
             let entry = &self.entries[i];
             let ipa = entry.syllables.iter().map(|s| s.ipa.join(" ")).collect::<Vec<_>>().join(" · ");
             let mut label = entry.romanization.as_deref().filter(|r| !r.is_empty())
@@ -37,11 +37,17 @@ impl DictionaryModel {
     }
 
     fn guidance(&self, text: &str, selected: Option<&str>, voice: Option<&str>, apply_suggested_singing: bool) -> Result<Vec<ReadingGuidance>, String> {
-        let syllables = self.reading_for(text, selected)?;
+        let syllables = self.reading_for(text, selected)?
+            .ok_or_else(|| format!("No dictionary reading for {text}"))?;
         let accent = self.reading_entry(text, selected)?.and_then(|entry| entry.accent.as_ref());
         Ok(syllables.iter().enumerate().map(|(i, s)| {
             let targets = self.targets(voice, s, apply_suggested_singing);
             let evidence = s.contour.as_ref();
+            let (timing, pitch, mut sources) = self.singing_references.preview(s);
+            let donor = !sources.is_empty();
+            if let Some(c) = evidence {
+                sources.insert(0, c.source.clone());
+            }
             ReadingGuidance {
                 ipa: s.ipa.join(" "),
                 tone: s.tone.clone(),
@@ -57,11 +63,12 @@ impl DictionaryModel {
                     Kind::MeasuredSpeech => "Speech reference",
                     Kind::MeasuredSinging => "Singing reference",
                     Kind::DonorSinging => "Donor singing reference",
-                }).or(s.tone.as_ref().map(|_| "Lexical reference"))
+                }).or(donor.then_some("Donor singing reference"))
+                  .or(s.tone.as_ref().map(|_| "Lexical reference"))
                   .or(accent.map(|_| "Lexical reference")),
-                source: evidence.map(|c| c.source.clone()),
-                boundaries: evidence.and_then(|c| c.boundaries),
-                f0_cents: evidence.and_then(|c| c.f0_cents),
+                source: (!sources.is_empty()).then(|| sources.join("\n")),
+                boundaries: evidence.and_then(|c| c.boundaries).or(timing),
+                f0_cents: evidence.and_then(|c| c.f0_cents).or(pitch),
                 timing_eligible: targets.timing_active(),
                 pitch_eligible: targets.pitch_active(),
             }

@@ -25,13 +25,34 @@ pub(super) fn catalog(app: &App, ctx: &Context) -> Result<Arc<PhonemeCatalog>, S
     let (path,format)=resources(app)?;
     let stamp = PhonemeCatalog::source_stamp(path,format)?;
     let inventory=app.voice_inventory().ok_or("未加载歌声")?;
-    let id = Id::new(("phoneme-table", path, format, stamp, &inventory.source_identity));
-    ctx.data_mut(|data| {
-        if let Some(value) = data.get_temp::<Result<Arc<PhonemeCatalog>, String>>(id) { return value; }
-        let value = PhonemeCatalog::cached(path,format);
-        data.insert_temp(id, value.clone());
-        value
-    })
+    let converting = converting(app);
+    let id = Id::new(("phoneme-table", path, format, stamp, &inventory.source_identity, converting));
+    if let Some(value) = ctx.data(|data|data.get_temp::<Arc<PhonemeCatalog>>(id)) {return Ok(value);}
+    let mut value = PhonemeCatalog::cached(path,format)?;
+    // Include native aliases in the editor's copy so completion and alphabet
+    // toggles agree. The original system entry wins reverse lookups.
+    if !converting && value.uses_system_symbols() && let Ok(voice) = inventory.prepare()
+        && let Ok(tree) = voice.model("duration") {
+        for language in Language::ALL {
+            let Ok(tokens) = tree.declared_phones(language.id()) else {continue};
+            for raw in tokens {
+                let Some(shown) = raw.strip_prefix("xsampa:") else {continue};
+                let Ok(phone) = tree.resolve_phone(language.id(), raw) else {continue};
+                if phone.used_silence_fallback || phone.unified_symbol != shown {continue;}
+                Arc::make_mut(&mut value).entries.push(crate::model::PhonemeEntry {
+                    language: Some(language), symbol: raw.clone(), xsampa: shown.to_owned(),
+                    category: phone.source_class.unwrap_or_default().to_owned(), example: String::new(),
+                });
+            }
+        }
+    }
+    ctx.data_mut(|data|data.insert_temp(id,value.clone()));
+    Ok(value)
+}
+
+fn converting(app:&App) -> bool {
+    app.voice_selection().and_then(|key| app.synthesis.library.entry(&key))
+        .is_some_and(|entry| entry.family.is_some_and(|family| app.synthesis.library.settings.converts_phones(family, entry.revision)))
 }
 
 pub(super) fn inherited_language(app: &App) -> Option<Language> {
@@ -55,7 +76,7 @@ pub(super) fn language(app: &App, note: &Note) -> Option<Language> {
 struct Selection { query: String, start: usize, index: usize, dismissed: bool }
 
 #[derive(Default)]
-pub(super) struct Outcome { pub handled: bool, pub changed: bool }
+pub(super) struct Outcome { pub handled: bool, pub changed: bool, pub picked:Option<(usize,String)> }
 
 /// Replace only the token under the caret; all other pronunciation tokens survive.
 pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOutput,
@@ -78,19 +99,24 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
     let tree=voice.as_ref().and_then(|voice|voice.model("duration").ok());
     let local=!catalog.uses_system_symbols();
     let mut seen=std::collections::HashSet::new();
-    let converting = app.voice_selection().and_then(|key| app.synthesis.library.entry(&key))
-        .is_some_and(|entry| entry.family.is_some_and(|family| app.synthesis.library.settings.converts_phones(family, entry.revision)));
+    let converting = converting(app);
     let mut entries: Vec<_> = inventory.into_iter().filter(|entry|seen.insert(symbol(entry)))
-        .filter(|entry|converting || tree.is_none_or(|tree|if local {
+        .filter(|entry|xsampa || !entry.symbol.starts_with("xsampa:")
+            || !catalog.system(language,&entry.xsampa).is_some_and(|other|other.xsampa==entry.xsampa))
+        .filter(|entry|converting || tree.is_none_or(|tree|if xsampa {
+            tree.resolve_phone_alphabet(language.id(), &entry.xsampa, true).is_ok()
+        }else if local || entry.symbol.starts_with("xsampa:") {
             tree.native_phone_token(language.id(),&entry.symbol).is_ok()
         }else{tree.model_phone_token(language.id(),&entry.symbol,&entry.xsampa).is_ok()}))
         .filter(|entry| {
-        let value = symbol(entry);
-        value.contains(&query) || near(&value, &query)
+        let raw=symbol(entry);
+        let value=super::phoneme_text::label(&raw);
+        value.contains(&query) || near(value, &query)
             || entry.example.replace('*', "").to_lowercase().contains(&query.to_lowercase())
     }).collect();
     entries.sort_by_key(|entry| {
-        let value = symbol(entry);
+        let raw=symbol(entry);
+        let value=super::phoneme_text::label(&raw);
         (if value == query {0} else if value.starts_with(&query) {1} else if value.contains(&query) {2} else {3}, value.len(), value.to_owned())
     });
     entries.truncate(8);
@@ -138,7 +164,10 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
                 ScrollArea::vertical().max_height((height-12.0).max(1.0)).show(ui, |ui| {
                     for (index, entry) in entries.iter().enumerate() {
-                        let label = format!("{}   {}   {}", symbol(entry), category_label(entry), entry.example);
+                        let raw=symbol(entry);
+                        let shown=super::phoneme_text::label(&raw);
+                        let annotation=if raw!=shown && entries.iter().any(|other|symbol(other)==shown) { " (X-SAMPA)" } else { "" };
+                        let label = format!("{shown}{annotation}   {}   {}", category_label(entry), entry.example);
                         let row = ui.selectable_label(index == state.index, &label);
                         if result.handled && index == state.index {row.scroll_to_me(Some(Align::Center));}
                         if row.on_hover_text(label).clicked() { chosen = Some(index); }
@@ -148,8 +177,10 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
         });
     if let Some(index) = chosen {
         let value = symbol(entries[index]);
-        text.replace_range(start..end, &value);
-        let caret = text[..start].chars().count()+value.chars().count();
+        let shown=super::phoneme_text::label(&value);
+        text.replace_range(start..end, shown);
+        let caret = text[..start].chars().count()+shown.chars().count();
+        result.picked=Some((start,value));
         if let Some(mut edit) = TextEdit::load_state(ui.ctx(),output.response.id) {
             edit.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(caret))));
             edit.store(ui.ctx(), output.response.id);

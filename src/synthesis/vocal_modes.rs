@@ -30,19 +30,19 @@ pub fn resolve_for_voice(voice: &PreparedVoice, controls: Option<&PublicModeMap>
 fn resolve_for_voice_with_range(voice:&PreparedVoice,controls:Option<&PublicModeMap>,range:Option<(f32,f32)>)
     ->Result<Option<VocalModeCoefficients>> {
     let Some(controls) = controls.filter(|modes| !modes.is_empty()) else { return Ok(None); };
-    if voice.family==VoiceFamily::Sv1 && range.is_none() {
-        return Err(VoiceError::new("Vocal modes require an R3 voice"));
+    if voice.family.is_standard() || (voice.family == VoiceFamily::Sv1 && range.is_none()) {
+        return Ok(None);
     }
     if !voice.speakers.is_empty() {
         return Err(VoiceError::new("Choir coefficients must be resolved separately for each selected member"));
     }
+    let Some(catalogue) = voice.vocal_modes.as_deref() else { return Ok(None); };
+    if !catalogue.iter().any(|name| controls.contains_key(name)) { return Ok(None); }
     if let Some(id)=voice.speaker
         && !voice.member_vocal_modes.iter().any(|m|m.speaker_id==id && Some(m.public_names.as_slice())==voice.vocal_modes.as_deref())
     {
         return Err(VoiceError::new("Selected choir member has no matching vocal-mode catalogue"));
     }
-    let catalogue = voice.vocal_modes.as_deref().ok_or_else(||
-        VoiceError::new("Vocal-mode catalogue has not been loaded"))?;
     resolve_registered_with_range(controls, catalogue,range).map(Some)
 }
 
@@ -59,14 +59,19 @@ fn resolve_registered(controls: &PublicModeMap, catalogue: &[String]) -> Result<
 fn resolve_registered_with_range(controls:&PublicModeMap,catalogue:&[String],range:Option<(f32,f32)>)->Result<VocalModeCoefficients> {
     if let Some((minimum,maximum))=range {
         if minimum < -3.0 || maximum>3.0 || minimum>0.0 || maximum<1.5 {return Err(VoiceError::new("Invalid experimental style range"));}
-        for value in controls.values().flat_map(|c|[c.pitch,c.timbre,c.pronunciation]).flatten() {
-            if !value.is_finite() || value<f64::from(minimum)*100.0 || value>f64::from(maximum)*100.0 {return Err(VoiceError::new("Experimental style value is outside the selected range"));}
-        }
-    } else {validate_public(controls)?;}
+    }
     let mut values = BTreeMap::new();
     for (name, control) in controls {
         if !catalogue.contains(name) {
             continue;
+        }
+        if let Some((low, high)) = range {
+            if [control.pitch, control.timbre, control.pronunciation].into_iter().flatten().any(|v|
+                !v.is_finite() || v < f64::from(low) * 100.0 || v > f64::from(high) * 100.0) {
+                return Err(VoiceError::new("Experimental style value is outside the selected range"));
+            }
+        } else {
+            control.validate().map_err(VoiceError::new)?;
         }
         let percent = |value: Option<f64>| (value.unwrap_or(0.0) as f32) / 100.0_f32;
         values.insert(name.clone(), ModeWeight {
@@ -97,7 +102,7 @@ pub fn for_phrase(voice:&PreparedVoice, phrase:&crate::synthesis::score::Prepare
     }
     if let Some(coefficients)=&mut coefficients && voice.family!=VoiceFamily::Sv1 {
         let tree=voice.model("timbre")?;
-        let node=tree.node(tree.root_index())?.children[1];
+        let node=*tree.node(tree.root_index())?.children.get(1).ok_or_else(|| VoiceError::new("Missing vocal-mode module"))?;
         let node=crate::synthesis::voice::speakers::style(tree,node,voice.speaker)?;
         let module=tree.node(node)?;
         let normalizer=*module.children.get(1).ok_or_else(||VoiceError::new("Missing mode normalization coefficients"))?;
@@ -120,6 +125,7 @@ impl VocalModeCoefficients {
     }
     pub fn animated(&self)->bool {self.automation.is_some()}
     fn at(&self,name:&str,base:f32,frame:usize,component:&str)->f32 {
+        if !self.values.contains_key(name) { return base; }
         match &self.automation {
             None=>base,
             Some(curves)=>{
@@ -157,20 +163,11 @@ pub fn from_owner(input: &OwnerInput, family: VoiceFamily) -> Result<Option<Publ
 fn from_voice_options(instance: &crate::model::Extra,
     family: VoiceFamily) -> Result<Option<PublicModeMap>>
 {
-    let modes = |options: &crate::model::Extra| -> Result<Option<PublicModeMap>> {
-        options.get("voice").and_then(|voice| voice.get("vocalModeParams"))
-            .map(|value| serde_json::from_value(value.clone())
-                 .map_err(|error| VoiceError::new(format!("Invalid vocal-mode object: {error}"))))
-            .transpose()
-    };
-    let local = modes(instance)?;
-    if let Some(local) = &local {
-        if !local.is_empty() && !matches!(family,VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
-            return Err(VoiceError::new("Acoustic vocal modes require R3"));
-        }
-        validate_public(local)?;
+    if !matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) {
+        return Ok(None);
     }
-    Ok(local)
+    Ok(instance.get("voice").and_then(|voice| voice.get("vocalModeParams"))
+        .map(|value| crate::model::project_vocal_modes(value, 0.0, 150.0)))
 }
 
 pub fn ordered_style_names(tree: &PreparedTree, node: usize, expected: usize) -> Result<Vec<String>> {
@@ -245,7 +242,7 @@ mod acoustic_mode_tests {
         }))]);
         let actual = from_voice_options(&instance, VoiceFamily::Sv2).unwrap().unwrap();
         assert_eq!(actual["Breathy"].timbre, Some(25.0));
-        assert!(from_voice_options(&instance, VoiceFamily::Sv1).is_err());
+        assert!(from_voice_options(&instance, VoiceFamily::Sv1).unwrap().is_none());
         assert_eq!(from_voice_options(&instance, VoiceFamily::Sv2Compatible).unwrap().unwrap(),actual);
     }
 

@@ -24,8 +24,10 @@ impl PreparedPitchControls {
     pub(super) fn for_score(input: &OwnerInput, manual_mode: bool) -> Result<Option<Self>> {
         let transpose=crate::synthesis::parameters::transpose(&input.voice)?;
         let saved = super::saved_pitch::SavedPitch::new(input, manual_mode)?;
-        Ok((saved.is_some() || !input.pitch_controls.is_empty()).then(|| Self {
-            controls: input.pitch_controls.clone(),
+        let controls: Vec<_> = input.pitch_controls.iter()
+            .filter(|control| !matches!(control, PitchControl::Unsupported(_))).cloned().collect();
+        Ok((saved.is_some() || !controls.is_empty()).then(|| Self {
+            controls,
             saved,
             transpose: f64::from(input.pitch_offset) + f64::from(transpose),
             tempo: input.tempo.clone(),
@@ -78,12 +80,7 @@ impl PreparedPitchControls {
                         }
                     }
                 }
-                PitchControl::Curve(_) => {}
-                PitchControl::Unsupported(_) => {
-                    return Err(VoiceError::new(
-                        "Unsupported pitch control reached synthesis",
-                    ));
-                }
+                PitchControl::Curve(_) | PitchControl::Unsupported(_) => {}
             }
         }
         if let Some(saved) = &self.saved {

@@ -37,7 +37,7 @@ impl From<&Note> for NoteInput {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct VoiceInput {
-
+    pub auto_pronunciation_adjustments: bool,
     pub track_default_is_self: bool,
     pub model_source_identity: Option<String>,
     pub database: Value,
@@ -187,6 +187,7 @@ impl OwnerInput {
                 self.voice.model_source_identity.as_deref(),
             );
         candidate.experiments=self.experiments.clone();
+        candidate.voice.auto_pronunciation_adjustments = self.voice.auto_pronunciation_adjustments;
         candidate.sections().iter().any(|(_,input)| input==self)
     }
 
@@ -241,6 +242,7 @@ impl OwnerInput {
             system_pitch_delta: reference.system_pitch_delta.as_ref().filter(|curve| !curve.points.is_empty()).cloned(),
             group_options: group_extensions(&group.extra),
             voice: VoiceInput {
+                auto_pronunciation_adjustments: false,
                 track_default_is_self: reference.id == track.main_ref.id,
                 model_source_identity: voice_identity.map(str::to_owned),
                 database: reference.database.clone(),

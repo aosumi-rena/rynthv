@@ -60,7 +60,8 @@ fn requires_rvp(project: &Project) -> bool {
             .any(|reference| reference.extra.contains_key("advancedDictionary")))
         || project.library.iter().chain(project.tracks.iter().map(|track| &track.main_group))
             .flat_map(|group| &group.notes).any(|note| note.attributes.contains_key("advancedDictionary")
-                || note.attributes.contains_key("advancedDictionaryPronunciation"))
+                || note.attributes.contains_key("advancedDictionaryPronunciation")
+                || note.attributes.contains_key("advancedDictionarySinging"))
         || project.dictionaries.values().any(|dictionary| dictionary.target_model().is_some())
 }
 
@@ -259,12 +260,6 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
         }) {
             return bad("音符时间或 MIDI 音高无效");
         }
-        for note in &g.notes {
-            NotePerformance::from_note(note)
-                .map_err(|error| format!("工程校验失败：音符 {}：{error}", note.lyrics))?;
-            TakeSet::from_extra(&note.extra)
-                .map_err(|error| format!("工程校验失败：音符 {}：{error}", note.lyrics))?;
-        }
         for (name,curve) in g.parameters.iter().chain(&g.vocal_modes) {
             if name.trim().is_empty() {return bad("参数名称不能为空");}
             curve.validate().map_err(|e|format!("工程校验失败：参数 {name}：{e}"))?;
@@ -300,8 +295,6 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
             return bad("主组引用不匹配");
         }
         for r in track.references() {
-            TakeSet::from_extra(&r.extra)
-                .map_err(|error| format!("工程校验失败：音轨 {}：{error}", track.name))?;
             let Some(group) = p.group(&r.group_id) else {
                 return bad("存在悬空音符组引用");
             };

@@ -59,6 +59,7 @@ pub fn recompute(
             "Pitch replacement bounds differ from the owner timeline",
         ));
     }
+    super::super::progressive::duration_preview::capture(&prepared_phrase, &duration);
     checkpoint(RenderStage::Pitch)?;
     let started = Instant::now();
     let stage = F0Stage::prepare(voice.model("f0")?, voice.speaker)?;

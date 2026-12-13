@@ -18,7 +18,7 @@ impl PreparedAutomation {
         ] {
             let mut curve=input.automation.get(key).cloned().unwrap_or_default();
             curve.validate().map_err(VoiceError::new)?;
-            if curve.points.len()>90000 || curve.extra.keys().any(|k|k!="scriptData")
+            if curve.points.len()>90000
                 || curve.points.iter().any(|(_,v)|!((low as f64)..=(high as f64)).contains(v)) {
                 return Err(VoiceError::new("Invalid growl curve"));
             }
@@ -44,6 +44,6 @@ impl PreparedAutomation {
     }
     pub fn mode_names(&self)->impl Iterator<Item=&str> {
         self.curves.iter().filter(|(_,c)|!c.points.is_empty())
-            .filter_map(|(key,_)|key.strip_prefix("vocalMode_").or_else(||key.strip_prefix("vocalModeComponent_").and_then(|v|v.split_once(':').map(|(_,name)|name))))
+            .filter_map(|(key,_)|key.strip_prefix("vocalMode_").or_else(||key.strip_prefix("vocalModeComponent_").and_then(|v|v.split_once(':').filter(|(lane,_)| matches!(*lane,"pitch"|"timbre"|"pronunciation")).map(|(_,name)|name))))
     }
 }

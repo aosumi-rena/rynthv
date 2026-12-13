@@ -82,6 +82,7 @@ pub struct PlanSummary {
 }
 
 pub struct Planner {
+    pub(crate) auto_pronunciation_adjustments: bool,
     pub experiments: crate::synthesis::experiments::ExperimentalContext,
     pub(crate) rocoflex_available: bool,
     plan: RenderPlan,
@@ -96,6 +97,7 @@ impl Default for Planner {
             plan: RenderPlan::default(),
             experiments: Default::default(),
             rocoflex_available: false,
+            auto_pronunciation_adjustments: false,
             next_epoch: 0,
             revision: ProjectRevision(0),
             output_changed_owners: 0,
@@ -133,7 +135,12 @@ impl Planner {
                             || (self.experiments.settings.dds_controls && controls.dds.vocoder.as_ref()==Some(&source.voice))).cloned().collect();
                     }
                 }
-                for (section, input) in input.sections() {
+                for (section, mut input) in input.sections() {
+                if self.auto_pronunciation_adjustments && input.notes.iter()
+                    .any(|note| input.voice.advanced_language(&note.attributes).is_some())
+                {
+                    input.voice.auto_pronunciation_adjustments = true;
+                }
                 let Some(coverage) = input.coverage() else {
                     continue;
                 };

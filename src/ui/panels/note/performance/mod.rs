@@ -1,9 +1,11 @@
 mod interaction;
+mod singing;
 mod rap;
 mod widgets;
 pub(crate) mod spread;
 
 pub(crate) use interaction::end_frame;
+pub(super) use singing::selection_controls;
 
 use crate::{
     app::App,
@@ -21,73 +23,44 @@ pub(super) fn mode(app: &mut App, ui: &mut Ui) {
     let native_voice = uses_native_voice(app);
     let manual_pitch = selected.map_or(Some(false), |selection| selection.manual_pitch);
     let mode = selected.map_or(Some(NoteMode::Singing), |selection| selection.mode);
-    let clicked = ui
-        .add_enabled_ui(enabled, |ui| {
-            let (rect, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
-            ui.painter().rect_filled(rect, 3, BACKGROUND());
-            let mut clicked = None;
-            let buttons = [(NoteMode::Singing, false, "歌唱"), (NoteMode::Rap, false, "说唱"), (NoteMode::Singing, true, "Manual")];
-            let count = if native_voice { 3 } else { 2 };
-            for (index, &(value, manual, label)) in buttons[..count].iter().enumerate() {
-                let active = mode == Some(value) && (!native_voice || manual_pitch == Some(manual));
-                let width = rect.width() / count as f32;
-                let half = Rect::from_min_max(
-                    pos2(rect.left() + width * index as f32, rect.top()),
-                    pos2(
-                        rect.left() + width * (index + 1) as f32,
-                        rect.bottom(),
-                    ),
-                )
-                .shrink(3.0);
-                let supported = value != NoteMode::Rap || !native_voice;
-                let mut button_ui = ui.new_child(UiBuilder::new().max_rect(half));
-                if !supported {
-                    button_ui.disable();
-                }
-                let response =
-                    button_ui.interact(half, ui.id().with(("mode", index)), Sense::click());
-                if active || response.hovered() {
-                    ui.painter().rect_filled(
-                        half,
-                        3,
-                        if response.hovered() {
-                            BUTTON_HOVER()
-                        } else {
-                            BUTTON()
-                        },
-                    );
-                }
-                ui.painter().text(
-                    half.center(),
-                    Align2::CENTER_CENTER,
-                    crate::i18n::t(label),
-                    FontId::proportional(12.0),
-                    if !supported {
-                        MUTED().gamma_multiply(0.5)
-                    } else if active {
-                        TEXT()
-                    } else {
-                        MUTED()
-                    },
-                );
-                if response.clicked() {
-                    clicked = Some((value, manual));
-                }
-                if !supported {
-                    response.on_disabled_hover_text(crate::i18n::t("此声库暂不支持说唱模式"));
-                }
-            }
-            clicked
-        })
-        .inner;
-    if let Some((mode, manual)) = clicked {
+    let buttons = [(NoteMode::Singing, false, "歌唱"), (NoteMode::Rap, false, "说唱"), (NoteMode::Singing, true, "Manual")];
+    let states = buttons.map(|(value, manual, label)| {
+        let active = mode == Some(value) && (!native_voice || manual_pitch == Some(manual));
+        let disabled = (value == NoteMode::Rap && native_voice).then_some("此声库暂不支持说唱模式");
+        (crate::i18n::t(label), active, disabled)
+    });
+    let count = if native_voice { 3 } else { 2 };
+    let clicked = ui.add_enabled_ui(enabled, |ui| segments(ui, "mode", &states[..count])).inner;
+    if let Some(index) = clicked {
+        let (mode, manual, _) = buttons[index];
         app.commit_lyric();
         app.editor.set_note_mode(mode, native_voice.then_some(manual));
     }
     if selected.is_some_and(|selection| selection.mode.is_none()) {
         ui.weak(crate::i18n::t("多个模式"));
     }
+}
+
+fn segments(ui: &mut Ui, id: &str, buttons: &[(&str, bool, Option<&str>)]) -> Option<usize> {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+    ui.painter().rect_filled(rect, 3, BACKGROUND());
+    let width = rect.width() / buttons.len() as f32;
+    let mut clicked = None;
+    for (index, &(label, active, disabled)) in buttons.iter().enumerate() {
+        let left = rect.left() + width * index as f32;
+        let area = Rect::from_min_max(pos2(left, rect.top()), pos2(left + width, rect.bottom())).shrink(3.0);
+        let mut child = ui.new_child(UiBuilder::new().max_rect(area));
+        if disabled.is_some() { child.disable(); }
+        let response = child.interact(area, ui.id().with((id, index)), Sense::click());
+        if active || response.hovered() {
+            ui.painter().rect_filled(area, 3, if response.hovered() { BUTTON_HOVER() } else { BUTTON() });
+        }
+        let color = if disabled.is_some() { MUTED().gamma_multiply(0.5) } else if active { TEXT() } else { MUTED() };
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, label, FontId::proportional(12.0), color);
+        if response.clicked() { clicked = Some(index); }
+        if let Some(reason) = disabled { response.on_disabled_hover_text(crate::i18n::t(reason)); }
+    }
+    clicked
 }
 
 pub(super) fn expression(app: &mut App, ui: &mut Ui) {

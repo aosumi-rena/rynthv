@@ -33,10 +33,10 @@ impl Configuration {
         let object = value.as_object().ok_or("Effect settings must be an object")?;
         let mut result = Self::default();
         for (name, value) in object {
-            match value.get("enabled").and_then(Value::as_bool) {
-                Some(false) => continue,
-                Some(true) => {},
-                None => return Err(format!("Invalid effect switch {name}")),
+            match (name.as_str(), value.get("enabled").and_then(Value::as_bool)) {
+                (_, Some(false)) => continue,
+                ("room" | "postRoomEq" | "compressor" | "reverb", None) => return Err(format!("Invalid effect switch {name}")),
+                _ => {}
             }
             match name.as_str() {
                 "room" => {
@@ -81,7 +81,7 @@ impl Configuration {
                     }
                     result.reverb = Some(p);
                 }
-                _ => return Err(format!("Unsupported enabled mixer effect {name}")),
+                _ => {},
             }
         }
         Ok(result)

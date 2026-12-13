@@ -21,7 +21,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         if let Ok((_,controls))=app.editor.experiment_controls() {
             if controls.dds.default_as_style {extra.push(Parameter::Experimental {key:"ddsDefaultStyle".into(),label:"Default vocal mode offset".into()});}
             for (index,slot) in controls.dds.phonemes.iter().enumerate() {
-                extra.push(Parameter::Experimental {key:format!("ddsPhoneMix_{}",slot.id),label:format!("{} · {}",index+1,slot.token)});
+                extra.push(Parameter::Experimental {key:format!("ddsPhoneMix_{}",slot.id),label:format!("{} · {}",index+1,crate::ui::phoneme_text::label(&slot.token))});
             }
         }
     }

@@ -103,7 +103,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     .text(
                         label.center(),
                         Align2::CENTER_CENTER,
-                        &phone.token,
+                        crate::ui::phoneme_text::label(&phone.token),
                         FontId::proportional(12.0),
                         if active { TEXT() } else { MUTED() },
                     );

@@ -9,8 +9,6 @@ fn readback(app:&App,reference:&GroupRef,note:&Note)->(String,Option<String>) {
         let Some(source_note)=snapshot.input.notes.iter().find(|n|crate::ui::phoneme_alphabet::matches(app,reference,note,n,&snapshot.input.voice)) else {continue;};
         for phone in snapshot.phones.for_note(note.id) {
             if let Some(source)=phone.source.filter(|s|s.note_id==note.id) {
-                // Published labels already use the job's selected alphabet.
-                // Only convert an older snapshot while a toggle is rerendering.
                 let token=match crate::ui::phoneme_alphabet::label(app,reference,note,source_note,snapshot.input.voice.dictionary.as_ref(),phone) {
                     Ok(value)=>value,Err(message)=>{error=Some(message);phone.token.to_string()}
                 };
@@ -60,7 +58,7 @@ pub(super) fn draw(app:&App,ui:&Ui,canvas:Rect,groups:&[SceneGroup]) {
             let error=issues.get(&note.id).cloned().or(error);
             let value=if error.is_some() {"!"} else if !note.phonemes.is_empty() {note.phonemes.as_str()}else{&computed};
             painter.with_clip_rect(label).text(label.left_center()+vec2(4.0,0.0),Align2::LEFT_CENTER,
-                value,FontId::proportional(12.0),if error.is_some(){Color32::LIGHT_RED}else{TEXT()});
+                crate::ui::phoneme_text::display(value).as_ref(),FontId::proportional(12.0),if error.is_some(){Color32::LIGHT_RED}else{TEXT()});
             if let Some(error)=error {
                 let note_rect=super::canvas::note_rect(note,group.reference.blick_offset,group.reference.pitch_offset,canvas,app);
                 ui.interact(label.union(note_rect).intersect(canvas),ui.id().with(("note-phoneme-error",group.reference.id,note.id)),Sense::hover())

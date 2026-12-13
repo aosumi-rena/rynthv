@@ -54,7 +54,8 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
     let bank=voice.database_id.to_string();let revision=voice.revision.to_string();
     let Some(inventory)=app.voice_inventory() else {crate::ui::panels::controls::disabled_field(ui,crate::i18n::t("默认"),true,crate::i18n::t("歌声正在加载，请稍候"));return;};
     let names=inventory.configuration.as_ref().map(|c|c.vocal_mode_names().to_vec()).unwrap_or_default();
-    let Ok((reference,name,current))=app.editor.voice_preset(&revision) else {return;};
+    let Ok((reference,name,mut current))=app.editor.voice_preset(&revision) else {return;};
+    current.modes.retain(|mode,_| names.contains(mode));
     let mut state=std::mem::take(&mut app.preset_library);
     let result=(||->Result<(),String> {
         let (_,store)=library(&mut state)?;
@@ -113,8 +114,9 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
     app.preset_library=state;
 }
 fn save(app:&mut App,state:&mut PresetLibrary,bank:&str,revision:&str,reference:EntityId,name:&str,catalogue:&[String])->Result<(),String> {
-    let (selected,_,preset)=app.editor.voice_preset(revision)?;
+    let (selected,_,mut preset)=app.editor.voice_preset(revision)?;
     if reference!=selected {return Err(crate::i18n::t("选中的音符组已经改变").into());}
-    let (path,store)=library(state)?;let mut next=store.clone();next.store(bank,name,preset.clone(),catalogue)?;next.save(path)?;*store=next;
-    app.editor.apply_voice_preset(reference,catalogue,&preset,name)?;Ok(())
+    preset.modes.retain(|mode,_| catalogue.contains(mode));
+    let (path,store)=library(state)?;let mut next=store.clone();next.store(bank,name,preset,catalogue)?;next.save(path)?;*store=next;
+    app.editor.name_current_voice_preset(reference,name)?;Ok(())
 }

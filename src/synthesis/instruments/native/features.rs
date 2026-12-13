@@ -38,9 +38,7 @@ pub(super) fn pitch(notes: &[Note], records: &[Record], encoded: &Tensor,
             let output = &mut input[t * 523..(t + 1) * 523];
             output[512] = note.dynamic;
             output[513] = timing.get(row * 5 + 1);
-            let local = t.saturating_sub(note.start).min(note.length - 1);
-            let envelope = note.vibrato_envelope.get(local).copied().unwrap_or(1.);
-            if trill.is_none() || trill_vibrato { output[518] = note.vibrato_depth * envelope - 1.; }
+            if trill.is_none() || trill_vibrato { output[518] = note.vibrato_control(t); }
             let draw = if context == 1 { end - 1 - t } else { t - begin };
             seeds[t * 4..(t + 1) * 4].copy_from_slice(&draws[draw * 4..(draw + 1) * 4]);
             if context != 0 { continue; }
@@ -53,7 +51,7 @@ pub(super) fn pitch(notes: &[Note], records: &[Record], encoded: &Tensor,
                 && let Some((hz, phase)) = vibrato {
                 let lead = ((local as f32 - 10.) / 10.).clamp(0., 1.);
                 let tail = ((note.length as f32 - 10. - local as f32) / 10.).clamp(0., 1.);
-                let depth = note.vibrato_depth * envelope - 1.;
+                let depth = output[518];
                 let gain = (lead * tail) * (depth + if automatic_vibrato { 1. } else { 0. }).clamp(0., 1.);
                 let angle = (local as f64 * (f64::from(hz) * std::f64::consts::TAU)) / 200. - f64::from(phase);
                 output[522] = (angle.cos() * f64::from(gain)) as f32;

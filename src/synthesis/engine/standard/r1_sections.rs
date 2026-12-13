@@ -148,10 +148,10 @@ pub(super) fn render(bank: &StdBank, input: &OwnerInput, cancel: &AtomicBool, em
         let mut forward=|event:super::stream::NativeEvent<'_>| {
             use super::stream::NativeEvent as E;
             match event {
-                E::Prepared {origin,rate,hop,phones,errors,pitch}=>{
+                E::Prepared {origin,rate,hop,phones,errors}=>{
                     raw_origin=origin;let base=*first_origin.get_or_insert(origin);
                     canonical_origin=base+((origin-base)*f64::from(rate)).round()/f64::from(rate);
-                    emit(E::Prepared {origin:canonical_origin,rate,hop,phones,errors,pitch})
+                    emit(E::Prepared {origin:canonical_origin,rate,hop,phones,errors})
                 },
                 E::Pcm {origin,samples}=>emit(E::Pcm {origin:canonical_origin+(origin-raw_origin),samples}),
                 other=>emit(other),

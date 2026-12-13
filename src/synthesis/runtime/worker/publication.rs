@@ -4,13 +4,21 @@ use super::{
     visuals,
 };
 use crate::synthesis::{
-    plan::OwnerId,
+    plan::{OwnerId, OwnerInput},
+    rendered::{PhonemeSnapshot, PhonemeTrack},
     runtime::{
         events::Events,
         mixer::{self, LiveMixer},
     },
 };
 use std::sync::Arc;
+
+pub(super) fn phonemes(events: &Events, revision: u64, owners: &[OwnerId], input: &Arc<OwnerInput>, phones: &PhonemeTrack) {
+    let snapshot = PhonemeSnapshot { input: Arc::clone(input), phones: phones.clone() };
+    for &owner in owners {
+        let _ = events.send(Event::Phonemes { revision, owner, snapshot: snapshot.clone() });
+    }
+}
 
 pub(super) fn morph_input(plan: &crate::synthesis::plan::RenderPlan, events: &Events, revision: u64,
     mirrors: &[OwnerId], pcm: Option<Arc<crate::synthesis::audio::RenderedAudio>>, start: Option<i64>)
@@ -132,15 +140,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
         if let Some(session) = self.sessions.get_mut(&owner) {
             let mirrors = equivalent_owners(&self.plan, owner);
             morph_input(&self.plan, events, self.revision, &mirrors, None, Some(session.prepared.model_samples().start));
-            let phones=session.prepared.phoneme_track();
-            for &mirror in &mirrors {
-                let _=events.send(Event::Phonemes {
-                    revision:self.revision,owner:mirror,
-                    snapshot:crate::synthesis::rendered::PhonemeSnapshot {
-                        input:Arc::clone(&session.job.request.input),phones:phones.clone(),
-                    },
-                });
-            }
+            phonemes(events, self.revision, &mirrors, &session.job.request.input, &session.visuals.phonemes);
             if !self.rebuild_source
                 && let Some(live) = &mut self.live
             {

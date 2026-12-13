@@ -56,27 +56,12 @@ impl VoiceCatalog {
                     .map_err(|_| format!("歌声版本无效：{version}"))?,
             )
         };
-        let matches: Vec<_> = self
-            .entries
-            .iter()
-            .filter(|e| {
-                (id.is_empty() || e.database_id == id)
-                    && (name.is_empty() || e.display_name == name)
-            })
-            .collect();
-        if id.is_empty()
-            && matches.iter().any(|e| {
-                matches
-                    .first()
-                    .is_some_and(|first| first.database_id != e.database_id)
-            })
-        {
-            return Err(format!("存在多个同名歌声 {name}，请为音轨重新选择歌手"));
-        }
-
-        let entry = matches.iter().copied().filter(|e|Some(e.revision)==revision)
-            .max_by_key(|e|e.availability.is_loadable())
-            .or_else(||matches.into_iter().max_by_key(|e|(e.revision,e.availability.is_loadable())))
+        let r3 = id.is_empty() && database.get("backendType").and_then(Value::as_str) == Some("SVR3");
+        let entry = self.entries.iter().rev()
+            .filter(|e| id.is_empty() || e.database_id == id)
+            .filter(|e| name.is_empty() || e.display_name == name)
+            .filter(|e| !r3 || e.family.is_none_or(|family| family.requires_identity()))
+            .max_by_key(|e| (Some(e.revision) == revision, e.availability.is_loadable(), e.revision))
             .ok_or_else(|| {
                 format!(
                     "找不到歌声 {}（版本 {}），请检查 databases 目录",

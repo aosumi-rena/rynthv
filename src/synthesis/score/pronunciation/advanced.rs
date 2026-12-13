@@ -145,11 +145,11 @@ pub(super) fn plan(
     let attached = input.voice.dictionary.as_ref();
     if !routes.iter().any(Option::is_some) && (group_model.is_none() || attached.is_none()) { return rows; }
     let available = Language::ALL.into_iter().filter(|&lang| frontend.supports_language(lang) && tree.declared_phones(lang.id()).is_ok_and(|table| !table.is_empty())).collect::<Vec<_>>();
+    let catalog = attached.and_then(|_| advanced_dictionary::current_catalog().ok());
     let group_dictionary = attached.and_then(|dictionary| {
         let id = group_model?;
-        let catalog = advanced_dictionary::current_catalog().ok()?;
-        let resource = catalog.models.get(id)?;
-        (resource.supports(family, &available) && dictionary.matches_target(id, &resource.variety))
+        let resource = catalog.as_ref()?.get(id)?;
+        (resource.supports(family, &available) && resource.matches_dictionary(dictionary))
             .then_some(dictionary)
     });
     for (index, note) in notes.iter().enumerate() {
@@ -167,7 +167,8 @@ pub(super) fn plan(
             if !model.info().compatibility.supports(&available) {
                 return Err(format!("Missing required source languages: {}", model.info().compatibility.missing(&available).collect::<Vec<_>>().join(", ")));
             }
-            let dictionary = group_dictionary.filter(|d| d.matches_target(id, &model.info().variety));
+            let dictionary = group_dictionary.filter(|d| catalog.as_ref()
+                .and_then(|c| c.get(id)).is_some_and(|resource| resource.matches_dictionary(d)));
             if let Some(d) = dictionary && d.entries.contains_key(note.lyrics.trim()) {
                 if !available.contains(&d.language) {
                     return Err(format!("当前声库不支持{}", d.language.label()));
@@ -178,21 +179,23 @@ pub(super) fn plan(
             }
             let (reading, singing) = crate::model::advanced_note_options(&note.attributes, id, text);
             let reading = reading.or_else(|| dictionary.and_then(|d| d.readings.get(text).map(String::as_str)));
-            let singing = singing.unwrap_or_else(|| dictionary.is_some_and(|d| d.apply_suggested_singing));
-            if reading.is_none() && !model.has_reading(text) {
+            let singing = singing.unwrap_or_else(|| input.voice.auto_pronunciation_adjustments
+                || dictionary.is_some_and(|d| d.apply_suggested_singing));
+            let display_xsampa = frontend.xsampa(note.attributes.get("phoneset").and_then(|v| v.as_str()) == Some("xsampa"));
+            let picked = words.entry((id, preferred, text, reading, singing, display_xsampa)).or_insert_with(|| {
+                let Some(units) = model.reading_for(text, reading)? else { return Ok(None) };
+                let sounds = inventories.entry((id, preferred)).or_insert_with(|| inventory(frontend, tree, model, preferred, &available))
+                    .as_ref().map_err(ToString::to_string)?;
+                select_word(model, &units, singing, sounds, frontend, tree, display_xsampa).map(Some)
+            });
+            if matches!(picked, Ok(None)) {
                 if let Some(lang) = model.target_language().filter(|&l| l != preferred
                     && available.contains(&l)
                     && frontend.resolve_for_model(l, text, european, tree).is_ok()) {
                     languages[index] = lang;
                 }
-                return Ok(None);
             }
-            let sounds = inventories.entry((id, preferred)).or_insert_with(|| inventory(frontend, tree, model, preferred, &available))
-                .as_ref().map_err(ToString::to_string)?;
-            let display_xsampa = frontend.xsampa(note.attributes.get("phoneset").and_then(|v| v.as_str()) == Some("xsampa"));
-            let picked = words.entry((id, preferred, text, reading, singing, display_xsampa)).or_insert_with(||
-                select_word(model, text, reading, singing, sounds, frontend, tree, display_xsampa));
-            picked.clone().map(Some)
+            picked.clone()
         })();
         rows[index].row = match result {
             Ok(None) => { rows[index].fallback = !rows[index].manual; None },
@@ -208,17 +211,24 @@ pub(super) fn plan(
 }
 
 fn select_word(
-    model: &DictionaryModel, text: &str, reading: Option<&str>, singing: bool, sounds: &[Sound],
+    model: &DictionaryModel, units: &[advanced_dictionary::Syllable], singing: bool, sounds: &[Sound],
     frontend: &LyricFrontend, tree: &PreparedTree, display_xsampa: bool,
 ) -> std::result::Result<Vec<Vec<Phone>>,String> {
     let mut syllables = Vec::new();
-    for syllable in model.reading_for(text, reading)?.iter() {
+    for syllable in units {
         let (tokens, adjust, nucleus) = model.select(syllable, sounds)?;
-        let targets = model.targets(
+        let mut targets = model.targets(
             frontend.dictionary_voice.as_deref(),
             syllable,
             singing,
         );
+        if let Some(curve) = &mut targets.contour {
+            let exact_vowel = nucleus.len() == 1
+                && sounds[tokens[nucleus.start]].ipa.as_slice() == &syllable.ipa[syllable.nucleus..=syllable.nucleus];
+            let exact_cv = exact_vowel && nucleus == (1..2) && tokens.len() == 2
+                && sounds[tokens[0]].ipa.as_slice() == &syllable.ipa[..syllable.nucleus];
+            curve.match_rendered(exact_vowel, exact_cv);
+        }
         let count = tokens.len();
         let voiced = nucleus
             .clone()

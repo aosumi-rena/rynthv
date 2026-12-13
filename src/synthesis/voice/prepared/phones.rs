@@ -11,7 +11,7 @@ impl PreparedTree {
         Ok(self.language_phone_set(language)?.is_some_and(|(_, table)|table.name.ends_with("-phones")))
     }
 
-    pub(crate) fn declared_phones(&self, language: &str) -> Result<&[String]> {
+    pub fn declared_phones(&self, language: &str) -> Result<&[String]> {
         Ok(self.language_phone_set(language)?.map_or(&[], |(_, table)| table.symbols.as_slice()))
     }
 

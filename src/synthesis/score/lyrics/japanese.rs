@@ -1,6 +1,7 @@
 use super::dictionary::{PhoneTable, Phones, WordReadings, read, unknown};
 use crate::synthesis::voice::{Result, VoiceError};
 use std::{collections::HashMap, path::Path};
+use unicode_normalization::UnicodeNormalization;
 
 pub(super) struct Japanese {
     phones: PhoneTable,
@@ -42,20 +43,25 @@ impl Japanese {
 
     pub(super) fn resolve(&self, lyrics: &str) -> Result<Vec<Phones>> {
         let mut result = Vec::new();
-        for token in lyrics
+        let text: String = lyrics.nfc().collect();
+        for word in text
             .split(|ch: char| ch.is_whitespace() || ch == '\'' || ch == '’')
             .filter(|s| !s.is_empty())
         {
-            if token.is_ascii() {
-                result.extend(self.phones.segment(&token.to_lowercase())?);
-            } else if token
-                .chars()
-                .all(|ch| self.kana.contains_key(&ch) || matches!(ch, 'ー' | 'っ' | 'ッ'))
-            {
-                result.extend(self.resolve_kana(token)?);
-            } else {
-                for reading in self.words.resolve(token, false)? {
-                    result.extend(self.resolve_kana(&reading)?);
+            let mut rest = word;
+            while !rest.is_empty() {
+                let latin = rest.as_bytes()[0].is_ascii_alphabetic();
+                let end = rest.find(|c: char| c.is_ascii_alphabetic() != latin).unwrap_or(rest.len());
+                let (run, next) = rest.split_at(end);
+                rest = next;
+                if latin {
+                    result.extend(self.phones.segment(&run.to_ascii_lowercase())?);
+                } else if run.chars().all(|ch| self.kana.contains_key(&ch) || matches!(ch, 'ー' | 'っ' | 'ッ')) {
+                    result.extend(self.resolve_kana(run)?);
+                } else {
+                    for reading in self.words.resolve(run, false)? {
+                        result.extend(self.resolve_kana(&reading)?);
+                    }
                 }
             }
         }

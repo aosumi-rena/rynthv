@@ -6,11 +6,8 @@ pub(super) fn validate_project_mixer(value: Option<&Value>) -> Result<(), String
         return Ok(());
     };
     let object = value.as_object().ok_or("工程 projectMixer 必须为对象")?;
-    for (key, value) in object {
-        match key.as_str() {
-            "linkRoomSettings" if value.is_boolean() => {}
-            _ => return Err(format!("暂不支持工程混音设置 projectMixer.{key} = {value}")),
-        }
+    if object.get("linkRoomSettings").is_some_and(|value| !value.is_boolean()) {
+        return Err("projectMixer.linkRoomSettings must be a boolean".into());
     }
     Ok(())
 }
@@ -19,16 +16,12 @@ pub(super) fn validate_mixer(mixer: &Extra) -> Result<(), String> {
     for (key, value) in mixer {
         let supported = match key.as_str() {
             "gainDecibel" | "pan" => value.as_f64().is_some_and(f64::is_finite),
-            "mute" | "solo" | "display" => value.is_boolean(),
-            "fxPresetName" => value.is_string(),
-            "micPresetName" => value.as_str()==Some(""),
-            "micParams" => value==&serde_json::json!({"instrumentMics":{"mics":[],"mute":false,"solo":false,"link":false},"room":{"name":"","micArrays":[]}}),
+            "mute" | "solo" => value.is_boolean(),
             "fxParams" => {
                 super::effects::Configuration::read(value)?;
                 true
             }
-            "scriptData" => true,
-            _ => false,
+            _ => true,
         };
         if !supported {
             return Err(format!("暂不支持混音设置 {key} = {value}"));
@@ -51,7 +44,6 @@ pub(super) fn validate_instrument_mixer(mixer:&Extra)->Result<(),String> {
         }
     }
     if let Some(value)=rest.remove("micParams") {super::instruments::microphones::Configuration::parse(&value)?;}
-    if let Some(value)=rest.remove("micPresetName") {if !value.is_string(){return Err("Invalid microphone preset name".into());}}
     validate_mixer(&rest)
 }
 

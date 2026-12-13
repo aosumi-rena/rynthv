@@ -10,7 +10,7 @@ pub enum StreamEvent {
 }
 pub(super) enum NativeEvent<'a> {
     Stage(RenderStage),
-    Prepared {origin:f64,rate:u32,hop:f64,phones:Vec<NativePhone>,errors:BTreeMap<u64,String>,pitch:Vec<(f64,f64)>},
+    Prepared {origin:f64,rate:u32,hop:f64,phones:Vec<NativePhone>,errors:BTreeMap<u64,String>},
     Pitch(&'a [(f64,f64)]),
     Pcm {origin:f64,samples:&'a [f32]},
 }
@@ -30,7 +30,7 @@ impl<'a> Sink<'a> {
     pub fn update(&mut self,event:NativeEvent<'_>)->Result<()> {
         match event {
             NativeEvent::Stage(stage)=>(self.emit)(StreamEvent::Stage(stage)),
-            NativeEvent::Prepared{origin,rate,hop,phones,errors,pitch}=>{
+            NativeEvent::Prepared{origin,rate,hop,phones,errors}=>{
                 if self.origin.is_none() {
                     self.origin=Some(origin);self.rate=rate;self.hop=hop;
                     let(begin,end)=self.input.publication_bounds();
@@ -38,7 +38,7 @@ impl<'a> Sink<'a> {
                     self.stop=end.map(|end|((self.input.tempo.seconds_at(end)-origin)*f64::from(rate)).floor().max(0.0) as usize);
                     self.pcm=Some(Mono::new(rate,self.input.sample_rate));
                 } else if self.rate!=rate {return Err(VoiceError::new("STD stream sample-rate changed"));}
-                self.phones.extend(phones);self.errors.extend(errors);self.pitch.extend(pitch);
+                self.phones.extend(phones);self.errors.extend(errors);
                 self.track=output::phone_track(self.phones.clone(),self.errors.clone(),self.input);
                 let origin=self.origin.unwrap()+self.first as f64/f64::from(rate);
                 let end=self.input.coverage().map_or(0,|c|c.sample_end.0);

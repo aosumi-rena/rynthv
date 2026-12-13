@@ -48,6 +48,28 @@ impl TryFrom<ModeRepresentation> for PublicModeControl {
 
 pub type PublicModeMap = BTreeMap<String, PublicModeControl>;
 
+pub fn project_vocal_modes(raw: &serde_json::Value, low: f64, high: f64) -> PublicModeMap {
+    let number = |value: &serde_json::Value| value.as_f64().filter(|v| v.is_finite()).map(|v| v.clamp(low, high));
+    let mut modes = PublicModeMap::new();
+    if let Some(entries) = raw.as_object() {
+        for (name, value) in entries {
+            let control = if let Some(shared) = number(value) {
+                PublicModeControl { pitch: Some(shared), timbre: Some(shared), pronunciation: Some(shared) }
+            } else if let Some(lanes) = value.as_object() {
+                let lane = |key: &str| lanes.get(key).and_then(number);
+                let control = PublicModeControl { pitch: lane("pitch"), timbre: lane("timbre"), pronunciation: lane("pronunciation") };
+                if !lanes.is_empty() && control == PublicModeControl::default() { continue; }
+                control
+            } else {
+                continue;
+            };
+            modes.insert(name.clone(), control);
+        }
+    }
+    modes
+}
+
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PublicModeComponent { Pitch, Timbre, Pronunciation }
 

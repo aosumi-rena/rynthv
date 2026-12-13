@@ -15,23 +15,19 @@ pub fn prepare_owner(
     duration_tree: &PreparedTree,
     family: VoiceFamily,
 ) -> Result<PreparedPhrase> {
-    let mut clean=input.clone();
+    let errors = note_errors(input, family);
+    let mut clean = crate::synthesis::plan::note_issues::muted(input, &errors);
+    if family != VoiceFamily::Sv2 {
+        clean.pitch_controls.retain(|control| !matches!(control, crate::model::pitch::PitchControl::Point(_)));
+    }
     clean.automation.retain(|key,_|!key.starts_with("dds")&&!key.starts_with("vocalModeComponent_")&&!key.starts_with("voiceBlend_")&&!matches!(key.as_str(),"growl_frequency"|"growl_amplitude"));
     if family==VoiceFamily::Sv1 && !input.experiments.settings.enabled {clean.automation.retain(|key,_|!key.starts_with("vocalMode_"));}
     for options in [&mut clean.voice.instance_options,&mut clean.voice.track_default_options] {
         if let Some(voice)=options.get_mut("voice").and_then(serde_json::Value::as_object_mut) {
             if family!=VoiceFamily::Sv2 {
-                if family==VoiceFamily::Sv1 {voice.remove("vocalModeParams");}
+                for key in ["consonantStrength", "consonantDuration"] { voice.remove(key); }
                 if !input.experiments.settings.active(input.experiments.settings.dds_controls) {
                     for spec in crate::synthesis::parameters::VOICE_CONTROLS {if voice.contains_key(spec.key) {voice.insert(spec.key.into(),serde_json::json!(0.0));}}
-                }
-            }
-            if let Some(modes)=voice.get_mut("vocalModeParams").and_then(serde_json::Value::as_object_mut) {
-                for mode in modes.values_mut() {
-                    if let Some(value)=mode.as_f64() {*mode=serde_json::json!(value.clamp(0.0,150.0));}
-                    else if let Some(lanes)=mode.as_object_mut() {for value in lanes.values_mut() {
-                        if let Some(number)=value.as_f64() {*value=serde_json::json!(number.clamp(0.0,150.0));}
-                    }}
                 }
             }
             if input.voice.instance_options.get("rynthvExperiments")
@@ -46,9 +42,10 @@ pub fn prepare_owner(
             }
         }
     }
-    let mut phrase = ExplicitScore::from_owner(&clean, lexicon, duration_tree, family)?
+    let mut phrase = ExplicitScore::from_validated_notes(&clean, lexicon, duration_tree, family)?
         .prepare(duration_tree, family, lexicon.default_language_key())?;
-    phrase.pitch_controls = super::PreparedPitchControls::for_score(input, family == VoiceFamily::Sv1)?;
+    phrase.note_errors.extend(errors);
+    phrase.pitch_controls = super::PreparedPitchControls::for_score(&clean, family == VoiceFamily::Sv1)?;
     if input.experiments.settings.active(input.experiments.settings.component_curves) {
         clean.automation=input.automation.clone();
         clean.automation.retain(|key,_|!key.starts_with("dds")&&!key.starts_with("voiceBlend_")&&!matches!(key.as_str(),"growl_frequency"|"growl_amplitude"));
@@ -57,27 +54,32 @@ pub fn prepare_owner(
         super::PreparedAutomation::add_growl(input,&mut clean.automation)?;
     }
     phrase.automation = super::PreparedAutomation::new(&clean);
-    phrase.performance_controls = super::PreparedPerformanceControls::new(input)?;
+    phrase.performance_controls = super::PreparedPerformanceControls::new(&clean)?;
     phrase.voice_parameters=crate::synthesis::parameters::VoiceParameters::from_input(&clean.voice)?;
     phrase.experimental_dds_expression=family!=VoiceFamily::Sv2 && input.experiments.settings.active(input.experiments.settings.dds_controls);
     if input.experiments.settings.enabled {
         let (low,high)=input.experiments.settings.style_range();
         phrase.experimental_style_range=Some((low as f32/100.0,high as f32/100.0));
         if let Some(raw)=input.voice.instance_options.get("voice").and_then(|v|v.get("vocalModeParams")) {
-            let mut modes:crate::model::PublicModeMap=serde_json::from_value(raw.clone()).map_err(|e|VoiceError::new(e.to_string()))?;
-            for control in modes.values_mut() {
-                for value in [&mut control.pitch,&mut control.timbre,&mut control.pronunciation] {
-                    if let Some(value)=value {*value=value.clamp(low,high);}
-                }
-            }
-            phrase.vocal_modes=Some(modes);
+            phrase.vocal_modes=Some(crate::model::project_vocal_modes(raw, low, high));
         }
     }
-    phrase.phoneme_controls=super::phonemes::from_owner(input)?;
-    phrase.unison=crate::synthesis::unison::UnisonSettings::from_input(&input.voice)?;
-
-    if family == VoiceFamily::Sv2Compatible { phrase.unison = Default::default(); }
+    if family == VoiceFamily::Sv2 {
+        phrase.phoneme_controls = super::phonemes::from_owner(&clean)?;
+        phrase.unison = crate::synthesis::unison::UnisonSettings::from_input(&input.voice)?;
+    }
     Ok(phrase)
+}
+
+fn note_errors(input: &OwnerInput, family: VoiceFamily) -> std::collections::BTreeMap<u64, String> {
+    let mut errors = crate::synthesis::plan::note_issues::for_input(input);
+    for note in &input.notes {
+        if note.attributes.get("muted").and_then(serde_json::Value::as_bool) == Some(true) { continue; }
+        if let Err(error) = options::validate_note(note, family) {
+            errors.entry(note.id).or_insert_with(|| error.to_string());
+        }
+    }
+    errors
 }
 
 impl ExplicitScore {
@@ -87,9 +89,16 @@ impl ExplicitScore {
         duration_tree: &PreparedTree,
         family: VoiceFamily,
     ) -> Result<Self> {
-        let local_errors=crate::synthesis::plan::note_issues::for_input(input);
-        let clean=crate::synthesis::plan::note_issues::muted(input,&local_errors);
-        let input=&clean;
+        let clean = crate::synthesis::plan::note_issues::muted(input, &note_errors(input, family));
+        Self::from_validated_notes(&clean, lexicon, duration_tree, family)
+    }
+
+    fn from_validated_notes(
+        input: &OwnerInput,
+        lexicon: &LyricFrontend,
+        duration_tree: &PreparedTree,
+        family: VoiceFamily,
+    ) -> Result<Self> {
         options::validate_owner(input, family)?;
         validate_tempo(&input.tempo)?;
         let language = lexicon.language(input)?;
@@ -104,7 +113,6 @@ impl ExplicitScore {
                 }
                 continue;
             }
-            options::validate_note(note, family)?;
             if note.duration <= 0 {
                 return Err(VoiceError::new(format!(
                     "Note {} has non-positive duration",

@@ -66,7 +66,7 @@ pub(super) fn render(renderer:&mut NativeRenderer,input:&OwnerInput,cancel:&Atom
             P::Prepared{origin,hop,phones,failures}=>E::Prepared {origin:origin+offset,rate:44100,hop,
                 phones:phones.iter().map(|p|NativePhone {note_id:p.note_index.and_then(|i|identities.get(i).copied()),
                     token_index:p.token_index.unwrap_or(0),symbol:p.symbol.clone(),start:p.start_seconds+offset,end:p.end_seconds+offset}).collect(),
-                errors:failures.iter().filter_map(|e|identities.get(e.note_index).copied().map(|id|(id,e.message.clone()))).collect(),pitch:Vec::new()},
+                errors:failures.iter().filter_map(|e|identities.get(e.note_index).copied().map(|id|(id,e.message.clone()))).collect()},
             P::Pcm{origin,samples,pitch_origin,hop,pitch}=>{
                 let points=pitch.iter().enumerate().filter_map(|(i,&hz)|(hz.is_finite()&&hz>0.0).then(||
                     (pitch_origin+offset+i as f64*hop,69.0+12.0*(f64::from(hz)/440.0).log2()))).collect::<Vec<_>>();

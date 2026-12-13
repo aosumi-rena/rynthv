@@ -61,6 +61,15 @@ fn four() -> u32 {
 }
 fn half() -> f32 { 0.5 }
 fn one() -> f32 { 1.0 }
+
+impl Note {
+    pub(super) fn vibrato_control(&self, frame: usize) -> f32 {
+        let offset = frame.saturating_sub(self.start).min(self.length - 1);
+        let lane = self.vibrato_envelope.get(offset).copied().unwrap_or(1.0);
+        (self.vibrato_depth * lane).clamp(0.0, 2.0) - 1.0
+    }
+}
+
 pub struct Record {
     pub start: usize,
     pub length: usize,
@@ -348,12 +357,9 @@ pub fn pitch_features(
         for t in begin..end {
             x[t * 522 + 512] = notes[i].dynamic;
             let note = &notes[i];
-            let envelope = if note.vibrato_envelope.is_empty() { 1.0 } else {
-                note.vibrato_envelope[t.saturating_sub(note.start).min(note.length - 1)]
-            };
             let trill = note.articulations.iter().any(|name| name.starts_with("Trill "));
             if !trill || trill_vibrato {
-                x[t * 522 + 518] = note.vibrato_depth * envelope - 1.0;
+                x[t * 522 + 518] = note.vibrato_control(t);
                 x[t * 522 + 519] = notes[i].vibrato_frequency;
             }
             x[t * 522 + 513] = timing.get(row * 2 + 1);

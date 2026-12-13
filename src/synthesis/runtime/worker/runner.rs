@@ -152,14 +152,17 @@ pub(super) fn run(
                 let result = execution::render_scope(job.cancellation(), zero, || {
                     execution::checkpoint()?;
                     score::validate_voice(&job.request.input, &name, &version, &database_id)?;
-                    progressive::prepare(
-                        &voice,
-                        identity,
-                        &job.request.input,
-                        &lexicon,
-                        job.base.as_deref(),
-                        |stage| checkpoint(&mut state, &commands, &events, owner, stage),
-                    )
+                    let report = |stage| {
+                        checkpoint(&mut state, &commands, &events, owner, stage)?;
+                        if stage == RenderStage::Pitch && let Some(phones) = progressive::duration_preview::take() {
+                            let mirrors = super::state::equivalent_owners(&state.plan, owner);
+                            super::publication::phonemes(&events, state.revision, &mirrors, &job.request.input, &phones);
+                        }
+                        Ok(())
+                    };
+                    progressive::duration_preview::listen(|| {
+                        progressive::prepare(&voice, identity, &job.request.input, &lexicon, job.base.as_deref(), report)
+                    })
                 });
                 state.drain(&commands);
                 if !job.is_cancelled() {

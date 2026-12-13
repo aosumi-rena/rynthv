@@ -5,11 +5,11 @@ pub fn advanced_note_options<'a>(
     model: &str,
     word: &str,
 ) -> (Option<&'a str>, Option<bool>) {
-    let Some(detail) = attributes
+    let detail = attributes
         .get("advancedDictionaryPronunciation")
-        .filter(|v| v["model"].as_str() == Some(model) && v["word"].as_str() == Some(word))
-    else {
-        return (None, None);
-    };
-    (detail["reading"].as_str(), detail["singing"].as_bool())
+        .filter(|v| v["model"].as_str() == Some(model) && v["word"].as_str() == Some(word));
+    let reading = detail.and_then(|v| v["reading"].as_str());
+    let singing = attributes.get("advancedDictionarySinging").and_then(|v| v.as_bool())
+        .or_else(|| detail.and_then(|v| v["singing"].as_bool()));
+    (reading, singing)
 }

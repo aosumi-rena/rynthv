@@ -21,7 +21,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         configuration.family == crate::synthesis::voice::VoiceFamily::Sv2,
         VocalModeEditCapability::independent_lanes,
     );
-    let mut names = configuration.vocal_mode_names().to_vec();
+    let names = configuration.vocal_mode_names().to_vec();
     let hidden = configuration.hidden_styles.clone();
     let selected_voice = voice_key(app);
     let selection = match app.editor.vocal_mode_selection() {
@@ -33,8 +33,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     if app.editor.is_editing() { reason = Some(crate::i18n::t("请先完成当前编辑，再调整唱法。").into()); }
 
     if names.is_empty() {
-        names.extend(selection.controls.keys().cloned());
-        if names.is_empty() { weak(ui,crate::i18n::t("此歌声没有可用的唱法")); }
+        weak(ui,crate::i18n::t("此歌声没有可用的唱法"));
+        return;
     }
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;

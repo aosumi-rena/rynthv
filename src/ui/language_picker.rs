@@ -47,7 +47,12 @@ pub(super) fn show(ui: &mut Ui, app: &App, key: &str, choice: &mut Choice, mixed
         }
         if let Some(family) = family {
             for model in app.synthesis.library.dictionary_models().filter(|row| row.supports(family, languages)) {
-                clicked |= ui.selectable_value(choice, Choice::Model(model.id.clone()), format!("{} (RNNI)", model.label())).clicked();
+                let selected = matches!(choice, Choice::Model(id) if app.synthesis.library.dictionary_model(id)
+                    .is_some_and(|current| current.id == model.id));
+                if ui.selectable_label(selected, format!("{} (RNNI)", model.label())).clicked() {
+                    if !selected { *choice = Choice::Model(model.id.clone()); }
+                    clicked = true;
+                }
             }
         }
     });

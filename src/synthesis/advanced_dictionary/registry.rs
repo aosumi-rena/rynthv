@@ -15,9 +15,18 @@ pub struct ResourceModel {
     pub path: PathBuf,
     pub compatibility: Compatibility,
     name: Option<String>,
+    aliases: Vec<String>,
+    script_languages: Vec<String>,
 }
 
 impl ResourceModel {
+    pub fn matches_dictionary(&self, dictionary: &crate::model::PronunciationDictionary) -> bool {
+        dictionary.target_model().is_some_and(|value| {
+            value == self.id || value == self.variety
+                || self.aliases.iter().chain(&self.script_languages).any(|v| v == value)
+        })
+    }
+
     pub fn label(&self) -> &str {
         let variety = self.variety.as_str();
         let base = variety
@@ -88,6 +97,9 @@ impl ResourceModel {
             path: path.into(),
             compatibility: header.compatibility,
             name: display_name.filter(|s| !s.trim().is_empty()),
+            aliases: header.id_aliases,
+            script_languages: header.productive_g2p.into_iter()
+                .flat_map(|g| g.scripts.into_values().map(|provider| provider.language)).collect(),
         })
     }
 }
@@ -95,7 +107,14 @@ impl ResourceModel {
 #[derive(Default)]
 pub(crate) struct Catalog {
     pub models: BTreeMap<String, ResourceModel>,
+    aliases: BTreeMap<String, String>,
     pub errors: Vec<String>,
+}
+
+impl Catalog {
+    pub fn get(&self, id: &str) -> Option<&ResourceModel> {
+        self.models.get(self.aliases.get(id).map_or(id, String::as_str))
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -208,6 +227,20 @@ pub(crate) fn scan(paths: &[PathBuf]) -> Catalog {
         if let Err(error) = result {
             catalog.errors.push(format!("{}: {error}", path.display()));
         }
+    }
+    let mut conflicts = BTreeSet::new();
+    for model in catalog.models.values() {
+        for alias in &model.aliases {
+            if catalog.models.contains_key(alias) || duplicate.contains(alias)
+                || catalog.aliases.insert(alias.clone(), model.id.clone()).is_some()
+            {
+                conflicts.insert(alias.clone());
+            }
+        }
+    }
+    for id in conflicts {
+        catalog.aliases.remove(&id);
+        catalog.errors.push(format!("Duplicate pronunciation model alias: {id}"));
     }
     catalog.errors.sort();
     catalog

@@ -27,25 +27,32 @@ pub(super) fn lyric(app: &mut App, ui: &mut Ui, rect: Rect, reference: &GroupRef
     if edit.phonemes {
         r=Rect::from_min_max(pos2(r.left(),r.top()-app.view.row_height),pos2(r.right(),r.top()));
     }
+    let mut visible=if edit.phonemes {crate::ui::phoneme_text::display(&edit.text).into_owned()} else {edit.text.clone()};
     r.max.x = if edit.phonemes {
-        let text=ui.painter().layout_no_wrap(edit.text.clone(),FontId::proportional(12.0),super::super::theme::TEXT());
+        let text=ui.painter().layout_no_wrap(visible.clone(),FontId::proportional(12.0),super::super::theme::TEXT());
         (r.min.x+(text.size().x+8.0).max(50.0)).min(clip.right())
     }else {r.max.x.max(r.min.x+130.0).min(clip.right())};
     let mut edit_ui = child(ui, r, ("lyric", edit.id));
-    let output = TextEdit::singleline(&mut edit.text)
+    let output = TextEdit::singleline(&mut visible)
             .id(Id::new(("lyric-input", edit.id)))
             .margin(vec2(4.0, 1.0))
             .vertical_align(Align::Center).desired_width(r.width()).show(&mut edit_ui);
     let language=super::super::phoneme_candidates::language(app,note);
     let xsampa=note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa");
-    let candidates=if edit.phonemes {super::super::phoneme_candidates::show(app,ui,&output,&mut edit.text,language,xsampa)} else {Default::default()};
+    let mut candidates=if edit.phonemes {super::super::phoneme_candidates::show(app,ui,&output,&mut visible,language,xsampa)} else {Default::default()};
+    if output.response.changed() || candidates.changed {
+        if edit.phonemes {
+            let caret=output.cursor_range.map_or(usize::MAX,|r|r.primary.index.into());
+            crate::ui::phoneme_text::update(&mut edit.text,&visible,caret,candidates.picked.take());
+        } else { edit.text.clone_from(&visible); }
+    }
     let response=(*output.response).clone();
     if edit.focus {
         response.request_focus();
         if let Some(mut state) = TextEdit::load_state(ui.ctx(), response.id) {
             state.cursor.set_char_range(Some(CCursorRange::two(
                 CCursor::new(0),
-                CCursor::new(edit.text.chars().count()),
+                CCursor::new(visible.chars().count()),
             )));
             state.store(ui.ctx(), response.id);
         }

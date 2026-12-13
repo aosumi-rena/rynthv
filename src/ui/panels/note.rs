@@ -23,6 +23,7 @@ struct PhonemeDraft {
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("模式"), |ui| performance::mode(app, ui));
+    performance::selection_controls(app, ui);
     if performance::spread::available(app) {
         section(ui, crate::i18n::t("合唱扩散"), |ui| performance::spread::show(app,ui));
     }
@@ -172,7 +173,8 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
     }
     let mixed = draft.source.windows(2).any(|pair| pair[0] != pair[1]);
     ui.weak(crate::i18n::t("音素"));
-    let output = TextEdit::singleline(&mut draft.text)
+    let mut visible = crate::ui::phoneme_text::display(&draft.text).into_owned();
+    let output = TextEdit::singleline(&mut visible)
             .id(id.with("input"))
             .hint_text(if mixed { crate::i18n::t("多个值") } else { crate::i18n::t("自动") })
             .vertical_align(Align::Center)
@@ -180,7 +182,11 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
             .background_color(crate::ui::theme::BORDER()).desired_width(ui.available_width()).show(ui);
     let language=notes.first().and_then(|note|crate::ui::phoneme_candidates::language(app,note));
     let xsampa=crate::ui::phoneme_candidates::xsampa_enabled(app) && notes.first().is_some_and(|note|note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
-    let candidates=crate::ui::phoneme_candidates::show(app,ui,&output,&mut draft.text,language,xsampa);
+    let mut candidates=crate::ui::phoneme_candidates::show(app,ui,&output,&mut visible,language,xsampa);
+    if output.response.changed() || candidates.changed {
+        let caret=output.cursor_range.map_or(usize::MAX,|r|r.primary.index.into());
+        crate::ui::phoneme_text::update(&mut draft.text,&visible,caret,candidates.picked.take());
+    }
     let response=(*output.response).clone();
     draft.dirty |= candidates.changed;
     draft.dirty |= response.changed();

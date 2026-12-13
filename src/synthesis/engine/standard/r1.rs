@@ -52,7 +52,7 @@ pub(super) fn render(bank:&StdBank,input:&OwnerInput,cancel:&AtomicBool,emit:&mu
         let converted=match event {
             P::Stage(stage)=>E::Stage(match stage {0=>crate::synthesis::engine::RenderStage::Duration,
                 1=>crate::synthesis::engine::RenderStage::Pitch,2=>crate::synthesis::engine::RenderStage::Timbre,_=>crate::synthesis::engine::RenderStage::Vocoder}),
-            P::Prepared {origin,hop,rate,phones,failures,pitch}=>{
+            P::Prepared {origin,hop,rate,phones,failures}=>{
                 audio_origin=origin;
                 let mut counters=std::collections::BTreeMap::<usize,usize>::new();
                 let phones=phones.iter().map(|p| {
@@ -60,9 +60,10 @@ pub(super) fn render(bank:&StdBank,input:&OwnerInput,cancel:&AtomicBool,emit:&mu
                     NativePhone {note_id:sources.get(p.note_index).copied(),token_index,symbol:p.symbol.clone(),
                         start:p.start_seconds,end:p.start_seconds+p.duration_seconds}
                 }).collect();
-                E::Prepared {origin,rate,hop,phones,pitch:pitch.to_vec(),errors:failures.iter().filter_map(|e|
+                E::Prepared {origin,rate,hop,phones,errors:failures.iter().filter_map(|e|
                     sources.get(e.note_index).copied().map(|id|(id,e.message.clone()))).collect()}
             },
+            P::Pitch(points)=>E::Pitch(points),
             P::Pcm {origin,samples}=>{
                 if cancel.load(std::sync::atomic::Ordering::Acquire) {return Err(pipeline::StdError::Cancelled);}
                 let first=((origin-audio_origin)*f64::from(bank.output_rate())).round() as usize;

@@ -139,6 +139,7 @@ pub(super) fn prepare_acoustics_with_host(
             "A synthesis phrase must contain at least four 5 ms frames",
         ));
     }
+    super::super::progressive::duration_preview::capture(&prepared_phrase, &duration);
     checkpoint(RenderStage::Pitch)?;
     let started = Instant::now();
     #[cfg(feature = "synth-profile")]

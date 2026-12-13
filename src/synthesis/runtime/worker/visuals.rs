@@ -13,7 +13,7 @@ use std::{ops::Range, sync::Arc};
 pub(super) struct SessionVisuals {
     input: Arc<OwnerInput>,
     pitch: PitchTrack,
-    phonemes:crate::synthesis::rendered::PhonemeTrack,
+    pub(super) phonemes:crate::synthesis::rendered::PhonemeTrack,
     patches: Vec<VisualPatch>,
     bounds: Range<i64>,
 }

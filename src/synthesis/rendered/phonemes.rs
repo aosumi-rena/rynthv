@@ -62,6 +62,7 @@ impl PhonemeTrack {
                     natural_seconds+=duration.natural_frames[index] as f64*crate::synthesis::score::FRAME_SECONDS;
                     let source = phrase.phone_sources[phone.record_index][phone.phone_index];
                     let control = source.and_then(|s| phrase.phoneme_controls.get(&s));
+                    let activity = crate::synthesis::score::phonemes::activity(phrase, duration, index);
                     RenderedPhone {
                         dictionary_fallback:source.is_some_and(|s|phrase.dictionary_fallbacks.contains(&s.note_id)),
                         dictionary_selected:source.is_some_and(|s|phrase.dictionary_marks.contains_key(&s)),
@@ -79,14 +80,8 @@ impl PhonemeTrack {
                             .map(|error| Arc::from(error.as_str())),
                         predicted_activity: duration.prediction.impulse_values.get(index).copied().filter(|v|*v>0.0),
                         predicted_position: duration.prediction.impulse_positions.get(index).copied().map_or(0.0,f64::from),
-                        boundary_strength: crate::synthesis::score::phonemes::activity(
-                            phrase, duration, index,
-                        )
-                        .unwrap_or(0.0),
-                        has_activity: crate::synthesis::score::phonemes::activity(
-                            phrase, duration, index,
-                        )
-                        .is_some(),
+                        boundary_strength: activity.unwrap_or(0.0),
+                        has_activity: activity.is_some(),
                         strength: control.and_then(|c| c.strength).unwrap_or(0.0),
                         boundary_position: control
                             .and_then(|c| c.position)

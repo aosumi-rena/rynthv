@@ -8,10 +8,14 @@ pub(super) struct Header {
     pub productive_g2p: Option<ProductiveG2p>,
     pub schema: String,
     pub id: String,
+    #[serde(default)]
+    pub id_aliases: Vec<String>,
     pub variety: String,
     pub lexicon: Lexicon,
     #[serde(default)]
     pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub singing_references: contour::References,
     pub tensors: BTreeMap<String, Tensor>,
     #[serde(flatten)]
     pub graph: Graph,
@@ -22,6 +26,19 @@ pub(super) struct ProductiveG2p {
     pub language: String,
     #[serde(default)]
     pub european: bool,
+    #[serde(default)]
+    pub joint: Option<super::joint::JointModel>,
+    #[serde(default)]
+    pub segmentation: Option<String>,
+    #[serde(default)]
+    pub scripts: BTreeMap<String, ScriptProvider>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ScriptProvider {
+    pub id: String,
+    pub language: String,
+    pub joint: super::joint::JointModel,
 }
 #[derive(Deserialize)]
 pub(super) struct Lexicon {
@@ -93,6 +110,25 @@ pub(crate) struct Profile {
 impl Header {
     pub fn validate(&self) -> Result<(), String> {
         self.compatibility.validate()?;
+        self.singing_references.validate()?;
+        let mut ids = BTreeSet::from([&self.id]);
+        if self.id_aliases.iter().any(|alias| alias.trim().is_empty() || !ids.insert(alias)) {
+            return Err("Invalid pronunciation model alias".into());
+        }
+        if let Some(g) = &self.productive_g2p {
+            let valid = match g.id.as_str() {
+                "rynthv.script-joint/1" => g.language == self.variety && g.joint.is_none()
+                    && g.segmentation.as_deref() == Some("icpt.script-runs/1")
+                    && !g.scripts.is_empty() && g.scripts.iter().all(|(tag, provider)| {
+                        unicode_script::Script::from_short_name(tag).is_some()
+                            && provider.id == "rynthv.joint/1"
+                            && provider.language == format!("{}-{tag}", self.variety)
+                    }),
+                "rynthv.joint/1" => g.language == self.variety && g.joint.is_some() && g.scripts.is_empty(),
+                _ => g.scripts.is_empty(),
+            };
+            if !valid { return Err("Invalid pronunciation model language or script".into()); }
+        }
         if self.schema != "icpt.adp-lattice/1"
             || self.id.trim().is_empty()
             || self.variety.trim().is_empty()

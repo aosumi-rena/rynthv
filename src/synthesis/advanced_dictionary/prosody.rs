@@ -5,7 +5,7 @@ use crate::synthesis::{
 };
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Targets {
     pub contour: Option<super::contour::Adjustment>,
     pub duration_ms: f32,
@@ -260,18 +260,7 @@ pub(crate) fn pitch(
         }
         let window_start = best.start;
         let slice = &mut pitch.pitch[best];
-        let mut extremes = 0;
-        let mut last = 0.;
-        for row in slice.windows(2) {
-            let change = row[1] - row[0];
-            if change.abs() > 0.015 {
-                if last * change < 0. {
-                    extremes += 1;
-                }
-                last = change;
-            }
-        }
-        if extremes >= 2 {
+        if !mark.targets.contour.is_some_and(|c| c.uses_steady_window()) && has_vibrato(slice) {
             continue;
         }
         let before = slice.to_vec();
@@ -326,4 +315,19 @@ pub(crate) fn pitch(
         }
     }
     Ok(())
+}
+
+fn has_vibrato(slice: &[f32]) -> bool {
+    let mut turns = 0;
+    let mut last = 0.;
+    for pair in slice.windows(2) {
+        let change = pair[1] - pair[0];
+        if change.abs() > 0.015 {
+            if last * change < 0. {
+                turns += 1;
+            }
+            last = change;
+        }
+    }
+    turns >= 2
 }

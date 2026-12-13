@@ -33,8 +33,8 @@ pub(super) fn show(app:&App,ui:&mut Ui,c:&mut DdsControls) {
     for (index,slot) in c.phonemes.iter_mut().enumerate() {
         ui.push_id(index,|ui| {
             ui.horizontal(|ui| {ui.label(format!("{} {}",crate::i18n::t("Mix phoneme"),index+1));if ui.small_button("×").clicked() {remove=Some(index);}});
-            ui.label(crate::i18n::t("Source phoneme (empty: all)"));ui.text_edit_singleline(&mut slot.source);
-            ui.label(crate::i18n::t("Target phoneme"));ui.text_edit_singleline(&mut slot.token);
+            ui.label(crate::i18n::t("Source phoneme (empty: all)"));crate::ui::phoneme_text::field(ui,&mut slot.source,|ui,text|ui.text_edit_singleline(text));
+            ui.label(crate::i18n::t("Target phoneme"));crate::ui::phoneme_text::field(ui,&mut slot.token,|ui,text|ui.text_edit_singleline(text));
             ui.label(crate::i18n::t("Mix language"));
             let languages=app.voice_inventory().and_then(|v|v.configuration.as_ref()).map(|c|c.supported_languages.as_slice()).unwrap_or_default();
             ComboBox::from_id_salt("language").selected_text(if slot.language.is_empty() {crate::i18n::t("Follow phoneme")}else{&slot.language}).show_ui(ui,|ui| {

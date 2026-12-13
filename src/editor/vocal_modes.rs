@@ -51,10 +51,7 @@ fn controls(extra: &Extra) -> Result<PublicModeMap, String> {
     let Some(voice) = extra.get("voice") else { return Ok(PublicModeMap::new()); };
     let voice = voice.as_object().ok_or("歌声 voice 字段不是对象；保留原始值，不能编辑唱法。")?;
     let Some(value) = voice.get("vocalModeParams") else { return Ok(PublicModeMap::new()); };
-    let parsed: PublicModeMap = serde_json::from_value(value.clone())
-        .map_err(|error| format!("保存的唱法格式不能编辑（原值保留）：{error}"))?;
-
-    Ok(parsed)
+    Ok(crate::model::project_vocal_modes(value, -300.0, 300.0))
 }
 
 impl Editor {
@@ -120,7 +117,8 @@ impl Editor {
             mode.insert(field.into(), Value::from(value));
         }
 
-        if ["pitch","timbre","pronunciation"].iter().all(|key|
+        if mode.keys().all(|key| matches!(key.as_str(), "pitch" | "timbre" | "pronunciation"))
+            && ["pitch","timbre","pronunciation"].iter().all(|key|
             mode.get(*key).is_none_or(|value| value.as_f64() == Some(0.0)))
         {
             params.remove(name);
@@ -214,10 +212,9 @@ mod vocal_mode_editor_tests {
         assert!(e.set_vocal_mode_component(id,&capability(),"Hidden",PublicModeComponent::Timbre,25.0).is_err());
         assert_eq!(e.project,before);
         e.project.tracks[0].main_ref.extra.get_mut("voice").unwrap()["vocalModeParams"]=json!({"Breathy":{"pitch":null}});
-        let malformed=e.project.clone();
-        assert!(e.vocal_mode_selection().is_err());
-        assert!(e.set_vocal_mode_component(id,&capability(),"Breathy",PublicModeComponent::Timbre,25.0).is_err());
-        assert_eq!(e.project,malformed);
+        assert!(e.vocal_mode_selection().unwrap().controls.get("Breathy").is_none());
+        assert!(e.set_vocal_mode_component(id,&capability(),"Breathy",PublicModeComponent::Timbre,25.0).unwrap());
+        assert!(e.project.tracks[0].main_ref.extra["voice"]["vocalModeParams"]["Breathy"]["pitch"].is_null());
     }
 
     #[test]

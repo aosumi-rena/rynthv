@@ -10,6 +10,7 @@ use std::{
 mod compatibility;
 pub use compatibility::Compatibility;
 pub(crate) mod contour;
+mod joint;
 mod lattice;
 pub(crate) mod prosody;
 mod reading;
@@ -19,6 +20,7 @@ pub(crate) use lattice::Sound;
 pub use reading::{ReadingGuidance, ReadingPreview};
 pub use registry::ResourceModel;
 use schema::Header;
+pub(crate) use schema::Syllable;
 use schema::Profile;
 
 #[derive(Clone, Debug)]
@@ -33,12 +35,14 @@ pub struct DictionaryModel {
     file: ModelFile,
     info: ModelInfo,
     productive_g2p: Option<schema::ProductiveG2p>,
+    joint: Option<joint::Frontend>,
     graph: schema::Graph,
     target_phones: BTreeMap<String, usize>,
     symbols: BTreeMap<String, usize>,
     entries: Vec<schema::Entry>,
     index: BTreeMap<String, Vec<usize>>,
     profiles: Vec<Profile>,
+    singing_references: contour::References,
     w1: Vec<f32>,
     b1: Vec<f32>,
     w2: Vec<f32>,
@@ -116,15 +120,17 @@ pub(crate) fn publish_catalog(catalog: Arc<registry::Catalog>) {
 }
 
 pub fn registered(id: &str) -> Loaded {
-    let slot = loop {
+    let (slot, canonical_id) = loop {
         let catalog = current_catalog()?;
-        let path = &catalog.models.get(id).ok_or_else(|| format!("Missing advanced dictionary: {id}"))?.path;
+        let resource = catalog.get(id).ok_or_else(|| format!("Missing advanced dictionary: {id}"))?;
+        let path = &resource.path;
+        let id = resource.id.as_str();
         let file = ModelFile::new(path, std::fs::metadata(path).map_err(|e| e.to_string())?);
         let mut cache = MODELS
             .lock()
             .map_err(|_| "Dictionary library unavailable")?;
         if cache.catalog.as_ref().is_none_or(|c| !Arc::ptr_eq(c, &catalog)) { continue; }
-        break match cache.slots.get(id) {
+        let slot = match cache.slots.get(id) {
             Some(s) if s.file == file => {
                 s.clone()
             }
@@ -137,7 +143,9 @@ pub fn registered(id: &str) -> Loaded {
                 slot
             }
         };
+        break (slot, resource.id.clone());
     };
+    let id = canonical_id.as_str();
     let model = {
         let mut value = slot.value.lock().map_err(|_| "Dictionary library unavailable")?;
         if let Some(model) = value.as_ref().map_err(Clone::clone)?.upgrade() {
@@ -178,7 +186,7 @@ impl DictionaryModel {
         file.take(MAX as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(|e| e.to_string())?;
-        let (header, mut weights) =
+        let (mut header, mut weights) =
             librnni::open::<Header>(&bytes, 0x41445031, MAX).map_err(|e| e.to_string())?;
         header.validate()?;
         let mut tensors = BTreeMap::new();
@@ -258,6 +266,7 @@ impl DictionaryModel {
             .enumerate()
             .map(|(i, k)| (k, i))
             .collect();
+        let joint = joint::Frontend::compile(header.productive_g2p.as_mut(), &symbols)?;
         let mut target_phones = BTreeMap::<String, usize>::new();
         if header.productive_g2p.as_ref().is_some_and(|g| g.id == "rynthv.spanish/1" && g.language == "es") {
             let language = crate::model::Language::Spanish.id();
@@ -277,6 +286,7 @@ impl DictionaryModel {
         }
         Ok(Self {
             target_phones,
+            joint,
             productive_g2p: header.productive_g2p,
             file: stamp,
             info,
@@ -285,6 +295,7 @@ impl DictionaryModel {
             entries,
             index,
             profiles: header.profiles,
+            singing_references: header.singing_references,
             w1,
             b1,
             w2,
@@ -294,18 +305,25 @@ impl DictionaryModel {
         })
     }
 
+    fn reading_indices(&self, text: &str) -> &[usize] {
+        if let Some(rows) = self.index.get(text) { return rows; }
+        if self.joint.is_some() && text.len() <= 256 && text.chars().any(char::is_uppercase) {
+            let lower = text.to_lowercase();
+            if let Some(rows) = self.index.get(&lower)
+                && rows.first().is_some_and(|&i| self.entries[i].text == lower) {
+                return rows;
+            }
+        }
+        &[]
+    }
+
     fn reading_entry(&self, text: &str, selected: Option<&str>) -> Result<Option<&schema::Entry>, String> {
-        let rows = self.index.get(text).map_or(&[][..], Vec::as_slice);
+        let rows = self.reading_indices(text);
         if let Some(id) = selected {
             return rows.iter().map(|&i| &self.entries[i]).find(|entry| entry.reading_id == id)
                 .map(Some).ok_or_else(|| "The saved pronunciation is unavailable. Choose another pronunciation.".to_owned());
         }
         Ok(rows.first().map(|&i| &self.entries[i]))
-    }
-
-    pub(crate) fn has_reading(&self, text: &str) -> bool {
-        self.index.contains_key(text) || self.productive_g2p.as_ref().is_some_and(|g|
-            g.id == "rynthv.spanish/1" && g.language == "es" && crate::synthesis::score::spanish_spelling(text))
     }
 
     pub(crate) fn target_language(&self) -> Option<crate::model::Language> {
@@ -320,17 +338,17 @@ impl DictionaryModel {
         &self,
         text: &str,
         selected: Option<&str>,
-    ) -> Result<std::borrow::Cow<'_, [schema::Syllable]>, String> {
+    ) -> Result<Option<std::borrow::Cow<'_, [Syllable]>>, String> {
         match self.reading_entry(text, selected)? {
-            Some(entry) => Ok(std::borrow::Cow::Borrowed(&entry.syllables)),
+            Some(entry) => Ok(Some(std::borrow::Cow::Borrowed(&entry.syllables))),
             None if let Some(rule) = &self.productive_g2p
                 && rule.id == "rynthv.spanish/1"
-                && rule.language == "es" =>
+                && rule.language == "es" && crate::synthesis::score::spanish_spelling(text) =>
             {
                 let syllables = crate::synthesis::score::dictionary_syllables(text, rule.european, |symbol| {
                     self.target_phones.get(symbol).map(|&i| self.graph.hints[i].ipa.as_slice())
                 })?;
-                Ok(std::borrow::Cow::Owned(
+                Ok(Some(std::borrow::Cow::Owned(
                     syllables
                         .into_iter()
                         .map(|(ipa, nucleus)| schema::Syllable {
@@ -344,9 +362,9 @@ impl DictionaryModel {
                             f0_target_projection_cents: None,
                         })
                         .collect(),
-                ))
+                )))
             }
-            None => Err(format!("No dictionary reading for {text}")),
+            None => Ok(self.joint_reading(text).map(std::borrow::Cow::Owned)),
         }
     }
 
@@ -379,14 +397,20 @@ impl DictionaryModel {
     }
 
     pub(crate) fn targets(&self, voice: Option<&str>, s: &schema::Syllable,allow_suggested_singing:bool) -> prosody::Targets {
+        if !allow_suggested_singing {
+            return prosody::Targets::default();
+        }
         let profile = self
             .profiles
             .iter()
             .filter(|p| !s.generated && p.mode == "singing" && p.variety == self.info.variety)
             .find(|p| Some(p.id.as_str()) == voice);
-        let contour = s.contour.as_ref().and_then(|c| {
+        let mut contour = s.contour.as_ref().and_then(|c| {
             c.adjustment(profile.map(|p| (p.duration_gain, p.f0_gain, p.speech_contour_calibrated)),allow_suggested_singing)
         });
+        if profile.is_none() {
+            contour = self.singing_references.for_syllable(s, contour);
+        }
         let class = match s.ipa.first().map(String::as_str) {
             Some("p") => Some(0),
             Some("p\u{02b0}") => Some(1),

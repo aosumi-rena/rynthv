@@ -28,6 +28,7 @@ mod pitch_pixels;
 pub mod phonemes;
 mod phoneme_candidates;
 mod phoneme_alphabet;
+mod phoneme_text;
 pub mod prompt;
 pub mod presets;
 mod resource_manager;

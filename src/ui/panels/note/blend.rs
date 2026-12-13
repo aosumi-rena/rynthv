@@ -31,7 +31,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                 CollapsingHeader::new(crate::i18n::t("逐音素混合")).id_salt("phone-blend").show(ui,|ui| {
                     if phones.is_empty() {ui.weak(crate::i18n::t("等待音素准备完成。"));}
                     for (index,token) in phones {
-                        if let Some(value)=weight(ui,index,&format!("{} · {token}",index+1),local.phones.get(&index).copied(),local.note.unwrap_or(target.weight)) {
+                        if let Some(value)=weight(ui,index,&format!("{} · {}",index+1,crate::ui::phoneme_text::label(&token)),local.phones.get(&index).copied(),local.note.unwrap_or(target.weight)) {
                             edits.push((Some(PhoneSource{note_id:notes[0].id,phone_index:index}),value));
                         }
                     }
