@@ -11,7 +11,7 @@ pub(super) struct Directions {
     pub backward: Network,
 }
 impl Directions {
-    pub fn open(bank: &StdBank) -> Result<Option<Self>> {
+    pub fn open(bank: &StdBank, phones: usize) -> Result<Option<Self>> {
         let names = bank.configuration.strings("unitsynth")?;
         if names.iter().all(Vec::is_empty) {
             return Ok(None);
@@ -36,9 +36,9 @@ impl Directions {
         }
         let [forward_groups, backward_groups] = groups;
         Ok(Some(Self {
-            forward: Network::new(Model::read(bank.archive.named(&names[0])?)?, forward_groups),
+            forward: Network::new(Model::read(bank.archive.named(&names[0])?, phones)?, forward_groups),
             backward: Network::new(
-                Model::read(bank.archive.named(&names[1])?)?,
+                Model::read(bank.archive.named(&names[1])?, phones)?,
                 backward_groups,
             ),
         }))
@@ -68,7 +68,7 @@ impl Network {
     }
     pub fn push(
         &mut self,
-        raw: &[f32; 177],
+        raw: Vec<f32>,
         initialize: Option<&[f32; 72]>,
         rng: &mut u32,
     ) -> Result<[f32; 72]> {
@@ -84,11 +84,11 @@ impl Network {
     }
     fn push_inner(
         &mut self,
-        raw: &[f32; 177],
+        raw: Vec<f32>,
         initialize: Option<&[f32; 72]>,
         rng: &mut u32,
     ) -> Result<[f32; 72]> {
-        finite(raw)?;
+        finite(&raw)?;
         if let Some(x) = initialize {
             finite(x)?;
             for j in 0..70 {
@@ -97,16 +97,17 @@ impl Network {
             }
             finite(&self.ar)?;
         }
-        self.raw_history.push_back([raw[175], raw[176]]);
+        let tail = raw.len() - 2;
+        self.raw_history.push_back([raw[tail], raw[tail + 1]]);
         if self.raw_history.len() > 5 {
             self.raw_history.pop_front();
         }
-        let mut x = raw.to_vec();
+        let mut x = raw;
         for j in 0..2 {
-            let delta = x[175 + j] - self.model.lower[j];
-            x[175 + j] = (delta + delta) / self.model.range[j] - 1.0;
+            let delta = x[tail + j] - self.model.lower[j];
+            x[tail + j] = (delta + delta) / self.model.range[j] - 1.0;
         }
-        x[176] = x[176].clamp(-0.95, 0.95);
+        x[tail + 1] = x[tail + 1].clamp(-0.95, 0.95);
         for stem in &mut self.model.stems {
             x = stem.push(x)?;
         }

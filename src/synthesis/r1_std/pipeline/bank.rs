@@ -18,15 +18,14 @@ impl StdBank {
   let bytes=std::fs::read(&paths.metadata)?;ensure(bytes.len()<=128*1024*1024,"R1 metadata exceeds capacity")?;let mut r=Reader::new(&bytes);
   ensure(r.take(4)?==b"s5l "&&r.u32()?==3,"Unsupported R1 metadata format")?;r.take(24)?;
   let count=r.count(1_000_000)?;let contexts=r.count(1_000_000)?;
-  let language=super::super::bank_language(&r.name()?,&r.name()?)
-      .ok_or_else(||StdError::Unsupported("Unsupported R1 bank language or phone set".into()))?;
+  let language=r.name()?;
+  let phoneset=r.name()?;
+  let mut pack=crate::synthesis::voice::standard::language::LanguagePack::load(
+      &paths.language_dir,&language,&phoneset,crate::synthesis::voice::VoiceFamily::R1Std)
+      .map_err(|e|StdError::Invalid(e.to_string()))?;
   let flags=r.take(4)?.to_vec();ensure(flags.iter().all(|b|*b<=1),"Invalid R1 metadata flags")?;
   ensure(flags[0]==0,"Unsupported stored R1 context encoding")?;
-  let table=std::fs::read_to_string(crate::model::PhonemeCatalog::original_table(&paths.language_dir,language))?;
-  let mut phones=Vec::new();let mut selectors=HashMap::new();
-  for line in table.lines().filter(|line|!line.trim().is_empty()){let fields=line.trim_start_matches('\u{feff}').split_whitespace().collect::<Vec<_>>();ensure(fields.len()>=2&&!fields[0].is_empty(),"Invalid R1 ordered phone resource")?;
-   ensure(selectors.insert(fields[0].to_owned(),phones.len()).is_none(),"Duplicate R1 phone resource identity")?;phones.push((fields[0].to_owned(),fields[1].to_owned()));}
-  let silence=*selectors.get("sil").ok_or_else(||StdError::Invalid("R1 phone resource lacks sil".into()))?;
+  let phones=&pack.phones;
   let mut linked=Vec::new();let mut library=0;
   if flags[3]!=0{let n=r.count(64)?;let mut names=vec![r.name()?];for _ in 0..n{linked.push(r.count(1_000_000)?);names.push(r.name()?);}
    let data=paths.data.file_stem().and_then(|name|name.to_str());
@@ -44,14 +43,24 @@ impl StdBank {
      group.push(entry);}}
    if i+1==library{selected=Some(group);}}
   if let Some(group)=selected{entries=group;}
-  let qsa=Qsa::read(&r.blob()?)?;ensure(qsa.selectors==phones.len(),"R1 bank model and phone dictionary orders disagree")?;
+  let qsa=Qsa::read(&r.blob()?)?;
+  ensure(qsa.selectors==phones.len() || qsa.selectors==pack.base_count,"R1 bank model and phone dictionary sizes disagree")?;
+  if qsa.selectors < phones.len() {
+      ensure(entries.iter().flatten().all(|s|s.phones.iter().all(|&i|i<qsa.selectors)) &&
+          linked_entries.iter().flatten().all(|s|s.phones.iter().all(|&i|i<qsa.selectors)),
+          "R1 source uses a phone outside the bank inventory")?;
+      pack.phones.truncate(qsa.selectors);
+  }
+  let selectors:HashMap<_,_>=pack.phones.iter().enumerate().map(|(i,(name,_))|(name.clone(),i)).collect();
+  let silence=selectors["sil"];
   let kg=if flags[1]!=0{Some(Kg::read(&r.blob()?)?)}else{None};let mut rules=Vec::new();
   if flags[2]!=0{let n=r.count(65536)?;let patterns=r.take(n*24)?.to_vec();let mut p=Reader::new(&patterns);
    for _ in 0..n{let mut ops=[0;6];let mut arguments=[0;6];for v in &mut ops{*v=p.u16()?.min(12);}for v in &mut arguments{*v=p.u16()?;}
     let mut replace=[0;3];let mut values=[0.;3];for v in &mut replace{*v=r.u16()?;}for v in &mut values{*v=r.f32()?;}rules.push(Rule{ops,arguments,replace,values});}}
   ensure(r.at==bytes.len(),"Unconsumed R1 metadata bytes")?;
   let data=DataBank::load(&paths.data)?;ensure(data.units.len()==entries.len(),"R1 metadata/data entry mismatch")?;
-  let language=Language::load(&paths.language_dir,language,&selectors)?;
+  let language=Language::load(&pack,&selectors)?;
+  let phones=pack.phones;
   let mut pools=vec![Vec::new();phones.len()];
   for(e,entry)in entries.iter().enumerate(){for(s,syllable)in entry.iter().enumerate(){for p in 0..syllable.phones.len(){
    let prior=if p>0{syllable.enabled[p-1]}else if s>0{entry[s-1].enabled.last().copied().unwrap_or(false)}else{true};

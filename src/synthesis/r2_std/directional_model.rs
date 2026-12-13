@@ -152,9 +152,10 @@ pub(super) struct Model {
     pub heads: [Matrix; 2],
 }
 impl Model {
-    pub fn read(bytes: &[u8]) -> Result<Self> {
+    pub fn read(bytes: &[u8], phones: usize) -> Result<Self> {
         let mut r = Reader::new(bytes);
-        for n in [177, 192, 256, 70, 64, 32, 9, 1, 2, 4, 1, 2, 4, 1, 2, 4] {
+        let inputs = 3 * phones + 6;
+        for n in [inputs, 192, 256, 70, 64, 32, 9, 1, 2, 4, 1, 2, 4, 1, 2, 4] {
             expect(&mut r, n)?;
         }
         let lower = floats(&mut r, 72)?;
@@ -166,7 +167,7 @@ impl Model {
         let embedding = floats(&mut r, 32)?;
         expect(&mut r, 3)?;
         let stems = vec![
-            Stem::read(&mut r, 192, 177, 5)?,
+            Stem::read(&mut r, 192, inputs, 5)?,
             Stem::read(&mut r, 192, 192, 3)?,
             Stem::read(&mut r, 64, 192, 5)?,
         ];

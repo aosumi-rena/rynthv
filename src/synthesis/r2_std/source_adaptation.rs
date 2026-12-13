@@ -6,7 +6,7 @@ use super::{
     directional_model::finite,
     selection::{Handle, Target},
     source_frames,
-    unit_cost::ZH,
+    UnitCostModel,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -47,6 +47,7 @@ impl Adapted {
 }
 pub(super) fn adapt(
     bank: &StdBank,
+    model: &UnitCostModel,
     handle: Handle,
     target: &Target,
     encoded: &[AcousticFrame],
@@ -85,7 +86,7 @@ pub(super) fn adapt(
     for row in &stored.frames[sb..se] {
         output.push(source_frames::stored(row, row, 0.0)?);
     }
-    let raw = conditions(bank, handle, target, encoded, begin, end)?;
+    let raw = conditions(bank, model, handle, target, encoded, begin, end)?;
     let axis = compact_axis(24000.0);
     for reverse in [true, false] {
         if !(if reverse { backward } else { forward }) {
@@ -121,7 +122,7 @@ pub(super) fn adapt(
             let wi = publication.clamp(begin as isize, end as isize - 1) as usize - begin;
             let si = publication.clamp(sb as isize, se as isize - 1) as usize - sb;
             let predicted = net.push(
-                &raw[core],
+                raw[core].input(model.phone_count()),
                 if init { Some(&working[seed].0) } else { None },
                 rng,
             )?;
@@ -167,20 +168,34 @@ pub(super) fn crop(
     }
     Ok((begin, end))
 }
+struct Condition {
+    phones: [usize; 3],
+    features: [f32; 6],
+}
+
+impl Condition {
+    fn input(&self, count: usize) -> Vec<f32> {
+        let mut input = vec![0.0; 3 * count + self.features.len()];
+        for (group, &id) in self.phones.iter().enumerate() {
+            input[group * count + id] = 1.0;
+        }
+        input[3 * count..].copy_from_slice(&self.features);
+        input
+    }
+}
+
 fn conditions(
     bank: &StdBank,
+    model: &UnitCostModel,
     handle: Handle,
     target: &Target,
     encoded: &[AcousticFrame],
     begin: usize,
     end: usize,
-) -> Result<Vec<[f32; 177]>> {
+) -> Result<Vec<Condition>> {
     let unit = &bank.units[handle.unit];
-    for label in &target.context {
-        if !ZH.contains(&label.as_str()) {
-            return Err(Error::Unsupported("P1 K57 target symbol"));
-        }
-    }
+    let context = model.map(target.context.each_ref().map(String::as_str))?;
+    let silence = model.silence();
     let mut current = handle.phone as isize - 1;
     let mut cursor = -2isize;
     let mut rows = Vec::with_capacity(end - begin);
@@ -206,22 +221,12 @@ fn conditions(
         let duration = finish - start;
         let q = ((time - start) / duration.max(0.005)).clamp(0.0, 1.0);
         let inverse = 1.0 - q;
-        let mut raw = [0.0; 177];
-        for (group, relative) in [cursor + 1, cursor + 2, cursor].into_iter().enumerate() {
-            let label = target
-                .context
-                .get((2 + relative) as usize)
-                .map(String::as_str)
-                .unwrap_or("sil");
-            raw[group * 57 + ZH.iter().position(|p| *p == label).unwrap()] = 1.0;
-        }
-        raw[171] = q as f32;
-        raw[172] = inverse as f32;
-        raw[173] = (inverse * inverse + q * q) as f32;
-        raw[174] = (5.0 * duration) as f32;
-        raw[175..].copy_from_slice(&encoded[index].0[..2]);
-        finite(&raw)?;
-        rows.push(raw);
+        let phones = [cursor + 1, cursor + 2, cursor].map(|relative|
+            context.get((2 + relative) as usize).copied().unwrap_or(silence));
+        let features = [q as f32, inverse as f32, (inverse * inverse + q * q) as f32,
+            (5.0 * duration) as f32, encoded[index].0[0], encoded[index].0[1]];
+        finite(&features)?;
+        rows.push(Condition { phones, features });
     }
     Ok(rows)
 }

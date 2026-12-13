@@ -46,6 +46,12 @@ pub(crate) const PITCH_MODELS: &[&str] = &[
     "f0model-g5", "f0model-g5d", "f0model-dds", "f0model-dds2", "f0model-dds3",
 ];
 
+pub(crate) fn valid_unit_models(encoder_only: bool, names: &[Vec<u8>]) -> bool {
+    matches!(names, [forward, backward] if
+        (forward.is_empty() && backward.is_empty()) ||
+        (!encoder_only && !forward.is_empty() && !backward.is_empty()))
+}
+
 impl StdBank {
     pub(super) fn require_shared_f0(&self) -> Result<()> {
         for name in PITCH_MODELS {
@@ -100,15 +106,8 @@ impl StdBank {
                 "STD LCOD72 unit-source configuration required",
             ));
         }
-        if encoder_only {
-            if language != "japanese" || phoneset != "romaji" {
-                return Err(Error::Unsupported("encoder-only language/phoneset"));
-            }
-        } else if !matches!((language.as_str(), phoneset.as_str()), ("mandarin", "xsampa") | ("english", "arpabet")) {
-            return Err(Error::Unsupported("stored-unit language/phoneset"));
-        }
         let models = configuration.strings("unitsynth")?;
-        if models.len() != 2 || models[0].is_empty() != models[1].is_empty() || (models[0].is_empty() != (encoder_only || language == "english")) {
+        if !valid_unit_models(encoder_only, models) {
             return Err(Error::Unsupported(
                 "directional versus encoder-only model declaration",
             ));

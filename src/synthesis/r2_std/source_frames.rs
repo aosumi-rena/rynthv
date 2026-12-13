@@ -72,6 +72,7 @@ impl SourceFrames {
             if let Some(directions) = directions.as_mut() {
                 if let Some(value) = super::source_adaptation::adapt(
                     bank,
+                    model,
                     handle,
                     target,
                     &self.encoded[&handle.unit],

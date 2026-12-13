@@ -2,10 +2,10 @@ mod model;
 mod network;
 mod baseline;
 mod packed;
-use super::{Error,Phrase,Result};
+use super::{Error,Phrase,Result,UnitCostModel};
 use model::{Node,float,strings,text};
 use network::{Network,Normal};
-use std::{collections::HashMap,path::Path,sync::atomic::{AtomicBool,Ordering}};
+use std::{collections::HashMap,io::Read,path::Path,sync::atomic::{AtomicBool,Ordering}};
 
 pub(super) struct Record {duration:f64,pitch:f32,mode:u8,phones:Vec<String>,boundary:bool,left:f64,right:f64}
 struct PhoneSet {name:String,classes:HashMap<String,String>}
@@ -21,30 +21,35 @@ impl PitchCurve {
 pub(crate) struct AutomaticF0 {network:Network,sets:Vec<PhoneSet>,style:Vec<f32>,minimum:Vec<f32>,maximum:Vec<f32>,target:Vec<f32>,hop:f32,margin:f32}
 impl AutomaticF0 {
     pub fn open(path:&Path)->Result<Self>{
-        let bytes=std::fs::read(path)?;
-        if bytes.len()!=1748149{return Err(Error::Unsupported("shared loose F0 model geometry"));}
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)?.take(32*1024*1024+1).read_to_end(&mut bytes)?;
+        if bytes.len()>32*1024*1024{return Err(Error::Unsupported("shared loose F0 model extent"));}
         let root=Node::parse(&bytes)?;root.require("_g4fgv1",2)?;
         let core=&root.children[0];core.require("_f0g4v1",6)?;
-        let formatter=&core.children[0];formatter.require("_ff0fv1",4)?;
+        let formatter=&core.children[0];
+        let Some((norm, phone_sets)) = formatter.children.split_last() else {return Err(Error::Format("F0 formatter"))};
+        if formatter.op != "_ff0fv1" || phone_sets.is_empty() {return Err(Error::Format("F0 formatter"));}
         if formatter.body.len()!=16||model::word(&formatter.body,0)?!=6{return Err(Error::Format("F0 formatter width"));}
         let hop=float(&formatter.body,4)?;let margin=float(&formatter.body,8)?;
         if !(0.001..=0.02).contains(&hop){return Err(Error::Format("F0 formatter hop"));}
         let mut sets=Vec::new();
-        for node in &formatter.children[..3]{
+        for node in phone_sets {
             node.require("_psv1",0)?;let mut at=0;let name=text(&node.body,&mut at)?;
             let phones=strings(&node.body,&mut at)?;let classes=strings(&node.body,&mut at)?;let _vocabulary=strings(&node.body,&mut at)?;
             if at!=node.body.len()||phones.len()!=classes.len(){return Err(Error::Format("F0 phone set extent"));}
             sets.push(PhoneSet{name,classes:phones.into_iter().zip(classes).collect()});
         }
-        let norm=&formatter.children[3];norm.require("cmpu0",3)?;
+        norm.require("cmpu0",3)?;
         let minimum=norm.children[0].vector()?;let maximum=norm.children[1].vector()?;let target=norm.children[2].vector()?;
         root.children[1].require("_stbkv0",4)?;let style=root.children[1].children[0].vector()?;
         if minimum.len()!=6||maximum.len()!=6||target.len()!=2||style.len()!=8||minimum.iter().zip(&maximum).any(|(a,b)|a>=b){return Err(Error::Format("F0 normalization geometry"));}
         Ok(Self{network:Network::read(core)?,sets,style,minimum,maximum,target,hop,margin})
     }
-    pub fn predict(&self,phrase:&Phrase,prepared:&[Vec<String>],language:&str,cancel:&AtomicBool)->Result<PitchCurve>{
+    pub fn predict(&self,phrase:&Phrase,prepared:&[Vec<String>],profile:&super::BankProfile,
+        inventory:&UnitCostModel,cancel:&AtomicBool)->Result<PitchCurve>{
         phrase.validate()?;if prepared.len()!=phrase.notes.len(){return Err(Error::Format("F0 prepared note mapping"));}
-        let set=self.sets.iter().find(|s|s.name.contains(language)).ok_or(Error::Unsupported("shared F0 language"))?;
+        let name = format!("{}-{}-phones",profile.language,profile.phoneset);
+        let set = self.sets.iter().find(|s| s.name == name);
         let mut normal=Normal::new(0);let mut points=Vec::new();let mut first=0;
         for end in 1..=phrase.notes.len(){
             if end<phrase.notes.len(){let previous=&phrase.notes[end-1];let next=&phrase.notes[end];
@@ -64,7 +69,7 @@ impl AutomaticF0 {
                     mode:if held{1}else{2},phones:if held{Vec::new()}else{prepared[i].clone()},boundary:false,left:12.0/bpm_at(start),right:12.0/bpm_at(start)});
             }
             records.push(boundary(phrase.notes[end-1].midi_pitch));
-            let (rows,counts)=self.format(&records,set)?;
+            let (rows,counts)=self.format(&records,set,inventory)?;
             let heads=self.network.forward(&rows,&counts,&self.style,&mut normal,cancel)?;
             let preliminary=self.filter(&heads);let base=baseline::build(&records,f64::from(self.hop),preliminary.len())?;
             let first_note=phrase.seconds_at(phrase.anchor_tick+phrase.notes[first].local_tick)?;
@@ -81,13 +86,18 @@ impl AutomaticF0 {
         if points.iter().any(|(t,v)|!t.is_finite()||!v.is_finite()){return Err(Error::Format("F0 output finiteness"));}
         Ok(PitchCurve{points})
     }
-    fn format(&self,records:&[Record],set:&PhoneSet)->Result<(Vec<Vec<f32>>,Vec<usize>)>{
+    fn format(&self,records:&[Record],set:Option<&PhoneSet>,inventory:&UnitCostModel)->Result<(Vec<Vec<f32>>,Vec<usize>)>{
         let span=self.maximum[4]-self.minimum[4];let pad=span*self.margin;let low=self.minimum[4]-pad;let inverse=1.0/(self.maximum[4]+pad-low);
         let mut rows=Vec::new();let mut counts=Vec::new();let mut carry=records[0].duration as f32;
         for r in records{
             let mut vowel=false;let mut other=false;
-            for p in &r.phones {match set.classes.get(p).map(String::as_str).unwrap_or("silence"){
-                "vowel"|"diphthong"=>{vowel=true;break;},"breath"|"silence"=>{},_=>other=true}}
+            for p in &r.phones {
+                let class = set.and_then(|table| table.classes.get(p)).map(String::as_str)
+                    .or_else(|| inventory.category_name(p)).ok_or(Error::Format("Unknown STD pitch phone"))?;
+                match class {
+                    "vowel"|"diphthong"=>{vowel=true;break;},"breath"|"silence"=>{},_=>other=true
+                }
+            }
             let gate=r.mode==0||(r.mode!=1&&!other&&!vowel);
             let mut row=vec![if gate{1.0}else{0.0},if r.mode==1{1.0}else{0.0},if vowel{1.0}else{0.0},if r.mode==1{1.0}else{r.phones.len()as f32},r.pitch,((r.duration as f32 as f64)+0.001).ln()as f32];
             row[4]=((row[4]-low)*inverse)*span+self.minimum[4];

@@ -8,7 +8,7 @@ fn name(file:&mut File)->Result<String> {
     for _ in 0..256 {
         let mut byte=[0];file.read_exact(&mut byte)?;
         if byte[0]==0 {return String::from_utf8(bytes).map_err(|_|VoiceError::new("Invalid R1 language identity"));}
-        require((32..=126).contains(&byte[0]),"Invalid R1 language identity")?;bytes.push(byte[0]);
+        require(!byte[0].is_ascii_control(),"Invalid R1 language identity")?;bytes.push(byte[0]);
     }
     Err(VoiceError::new("R1 language identity exceeds 255 bytes"))
 }
@@ -74,7 +74,6 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
         .map_err(|_|VoiceError::new("Unsupported R1 bank revision in settings.xml"))?;
     let data=folder.join(format!("{library}.s5d"));
     let validation=(||->Result<()> {
-        require(crate::synthesis::r1_std::bank_language(&language,&phoneset).is_some(),"Unsupported R1 bank language or phone set")?;
         for (key,expected) in [("language",language.as_str()),("phoneset",phoneset.as_str())] {
             require(fields.get(key).is_none_or(|s|s==expected),"R1 settings disagree with bank language/phone set")?;
         }
@@ -93,5 +92,5 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
         Ok(())
     })();
     Ok(Some(Discovered {path:metadata.canonicalize()?,data:Some(data),name:display,vendor:String::new(),revision,version,
-        language,family:VoiceFamily::R1Std,unsupported:validation.err().map(|e|e.to_string()),warnings:Vec::new()}))
+        language,phoneset,embedding_count:None,family:VoiceFamily::R1Std,unsupported:validation.err().map(|e|e.to_string()),warnings:Vec::new()}))
 }

@@ -46,7 +46,7 @@ pub(super) fn render(renderer:&mut NativeRenderer,input:&OwnerInput,cancel:&Atom
         let start=note.onset.0.checked_add(input.content_offset.0).ok_or_else(||VoiceError::new("STD note onset overflows"))?;
         let midi=note.pitch.checked_add(input.pitch_offset).filter(|p|(1..=127).contains(p)).ok_or_else(||VoiceError::new("R2 STD note pitch exceeds supported MIDI range"))?;
         notes.push(Note{local_tick:start,duration_ticks:note.duration,midi_pitch:midi as u8,
-            lyric:if note.lyrics.trim().is_empty(){"a".into()}else{note.lyrics.clone()},
+            lyric:if note.lyrics.trim().is_empty(){renderer.default_lyric().into()}else{note.lyrics.clone()},
             pronunciation:(!note.phonemes.trim().is_empty()).then(||note.phonemes.trim().to_owned())});
         identities.push(note.id);
     }

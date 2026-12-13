@@ -18,6 +18,13 @@ pub struct PhonemeCatalog { pub entries: Vec<PhonemeEntry>, system_symbols: bool
 pub enum PhonemeFormat { Auto, Original, System }
 
 impl PhonemeCatalog {
+    pub(crate) fn from_inventory(language: Language, phones: &[(String, String)]) -> Self {
+        let entries = phones.iter().map(|(symbol, category)| PhonemeEntry {
+            language: Some(language), symbol: symbol.clone(), xsampa: symbol.clone(),
+            category: category.clone(), example: String::new(),
+        }).collect();
+        Self { entries, system_symbols: false }
+    }
     pub fn cached(directory: &Path, format: PhonemeFormat) -> Result<std::sync::Arc<Self>, String> {
         use std::sync::{Arc, Mutex, OnceLock};
         type Cache = HashMap<(std::path::PathBuf, PhonemeFormat), (Vec<(std::path::PathBuf, u64, Option<std::time::SystemTime>)>, Result<Arc<PhonemeCatalog>, String>)>;

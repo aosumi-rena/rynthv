@@ -3,6 +3,7 @@ use serde::Deserialize;
 use super::{Result,VoiceError,VoiceFamily,VoiceCatalogEntry,VoiceAvailability,VoiceRevision,config::VoiceConfiguration};
 mod configuration;
 mod discovery;
+pub(crate) mod language;
 mod r1;
 mod r2;
 mod resources;

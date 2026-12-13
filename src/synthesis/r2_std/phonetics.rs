@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 use super::{Error, Phrase, Result, UnitCostModel};
+use crate::{model::Language, synthesis::{score::StandardLexicon, voice::standard::language::LanguagePack}};
 use std::{collections::HashMap, fs, path::Path};
 
 type Table = HashMap<String, Vec<String>>;
 pub(super) struct Phonetics {
-    japanese: bool,
-    english: Option<Box<crate::synthesis::score::LyricFrontend>>,
+    pub(super) default_lyric: String,
+    language: Option<Language>,
+    lexicon: Option<Box<StandardLexicon>>,
     direct: Table,
     kana: Table,
     small: Table,
@@ -13,23 +15,27 @@ pub(super) struct Phonetics {
     known_japanese: Option<super::japanese_dictionary::KnownWords>,
 }
 impl Phonetics {
-    pub fn open(directory: &Path, language: &str) -> Result<Self> {
-        let japanese = language == "japanese";
-        if language == "english" {
-            let frontend = crate::synthesis::score::LyricFrontend::with_format(directory, language,
-                &[language.to_owned()], crate::model::PhonemeFormat::Original)
-                .map_err(|e| Error::Text(e.to_string()))?;
-            return Ok(Self { japanese, english: Some(Box::new(frontend)), direct: Table::new(),
+    pub fn open(pack: &LanguagePack) -> Result<Self> {
+        let directory = &pack.directory;
+        let language = pack.language;
+        let default_lyric = if language == Some(Language::English) && pack.dictionary.is_some() {
+            "a".to_owned()
+        } else {
+            format!(".{}", pack.default_vowel())
+        };
+        if !pack.has_kana() && !pack.has_pinyin() {
+            let frontend = StandardLexicon::load(pack, false).map_err(|e| Error::Text(e.to_string()))?;
+            return Ok(Self { language, default_lyric, lexicon: Some(Box::new(frontend)), direct: Table::new(),
                 kana: Table::new(), small: Table::new(), words: Table::new(), known_japanese: None });
         }
-        if japanese {
+        if pack.has_kana() {
             let direct = table(&read(directory, "japanese-romaji-dict.txt")?, false)?;
             let mut kana = table(&read(directory, "japanese-hira2romaji-dict.txt")?, false)?;
             for (key, value) in table(&read(directory, "japanese-kata2romaji-dict.txt")?, false)? {
                 kana.entry(key).or_insert(value);
             }
             Ok(Self {
-                japanese, english: None,
+                language, default_lyric, lexicon: None,
                 direct,
                 kana,
                 small: table(&read(directory, "japanese-sute2romaji-dict.txt")?, false)?,
@@ -41,7 +47,7 @@ impl Phonetics {
             })
         } else {
             Ok(Self {
-                japanese, english: None,
+                language, default_lyric, lexicon: None,
                 direct: table(&read(directory, "mandarin-xsampa-dict.txt")?, false)?,
                 kana: HashMap::new(),
                 small: HashMap::new(),
@@ -78,22 +84,20 @@ impl Phonetics {
             };
             decoded.push(value);
         }
-        if self.english.is_some() {
+        if self.language == Some(Language::English) {
             self.contextual_english(phrase, &mut decoded, model);
-        } else if !self.japanese {
+        } else if self.language == Some(Language::Mandarin) && self.lexicon.is_none() {
             self.contextual_mandarin(phrase, &mut decoded)?;
         }
         assign(phrase, decoded)
     }
     fn word_units(&self, value: &str) -> Result<Vec<Vec<String>>> {
-        if let Some(english) = &self.english {
-            return english.lexical_group(crate::model::Language::English, &[value], false)
-                .map(|group| group.into_iter().flatten().collect())
-                .map_err(|e| Error::Text(e.to_string()));
+        if let Some(lexicon) = &self.lexicon {
+            return lexicon.resolve(value).map_err(|e| Error::Text(e.to_string()));
         }
         let mut output = Vec::new();
         for word in value.split_whitespace() {
-            if self.japanese { output.extend(self.japanese_word(word)?); }
+            if self.language == Some(Language::Japanese) { output.extend(self.japanese_word(word)?); }
             else if hanzi(word) {
                 for reading in self.read_word(word)? { output.push(self.pinyin(&reading)?); }
             } else { output.push(self.pinyin(word)?); }
@@ -107,7 +111,7 @@ impl Phonetics {
             return Err(Error::Text(if phone.is_empty() { "Phoneme list contains an empty entry".into() }
                 else { format!("Unknown phoneme: {phone}") }));
         }
-        if self.english.is_some() {
+        if self.language == Some(Language::English) {
             let classes = phones.iter().map(|p| model.category_name(p)).collect::<Vec<_>>();
             return Ok(crate::synthesis::score::split_english_phones(phones, &classes));
         }

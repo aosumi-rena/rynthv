@@ -1,26 +1,31 @@
 use super::{Result, ensure, StdError};
 use std::{collections::{HashMap, HashSet}, path::Path};
-use crate::{model::Language as BankLanguage, synthesis::score::R1Lexicon};
+use crate::{model::Language as BankLanguage, synthesis::{score::StandardLexicon, voice::standard::language::LanguagePack}};
 
-pub(super) struct Language(Frontend);
+pub(super) struct Language {
+    frontend: Frontend,
+    default_lyric: String,
+}
 
 enum Frontend {
     Japanese(Japanese),
-    Other(BankLanguage, Box<R1Lexicon>),
+    Other(Option<BankLanguage>, Box<StandardLexicon>),
 }
 
 impl Language {
-    pub fn load(dir: &Path, language: BankLanguage, phones: &HashMap<String,usize>) -> Result<Self> {
-        if language == BankLanguage::Japanese {
-            return Ok(Self(Frontend::Japanese(Japanese::load(dir, phones)?)));
-        }
-        let frontend=R1Lexicon::load(dir,language,phones.contains_key("ll"))
-            .map_err(|e| StdError::Invalid(e.to_string()))?;
-        Ok(Self(Frontend::Other(language, Box::new(frontend))))
+    pub fn load(pack: &LanguagePack, phones: &HashMap<String,usize>) -> Result<Self> {
+        let frontend = if pack.has_kana() {
+            Frontend::Japanese(Japanese::load(&pack.directory, phones)?)
+        } else {
+            let lexicon = StandardLexicon::load(pack, phones.contains_key("ll"))
+                .map_err(|e| StdError::Invalid(e.to_string()))?;
+            Frontend::Other(pack.language, Box::new(lexicon))
+        };
+        Ok(Self { frontend, default_lyric: format!(".{}", pack.default_vowel()) })
     }
 
-    pub fn default_lyric(&self) -> &'static str {
-        if matches!(self.0, Frontend::Other(BankLanguage::English, _)) {".aa"} else {".a"}
+    pub fn default_lyric(&self) -> &str {
+        &self.default_lyric
     }
 
     pub fn resolve(&self, text: &str, phones: &HashMap<String,usize>, categories: &[(String,String)]) -> Result<Vec<Vec<usize>>> {
@@ -30,7 +35,7 @@ impl Language {
                 StdError::Unsupported(format!("Unknown phoneme: {p}"))))
                 .collect::<Result<Vec<_>>>()?;
             ensure(!p.is_empty(), "R1 explicit lyric contains no phones")?;
-            if matches!(self.0, Frontend::Other(BankLanguage::English, _)) {
+            if matches!(self.frontend, Frontend::Other(Some(BankLanguage::English), _)) {
                 return Ok(english_array(&p, categories));
             }
             let tier = |phone: usize| match categories[phone].1.as_str() {
@@ -48,7 +53,7 @@ impl Language {
             }
             return Ok(groups);
         }
-        match &self.0 {
+        match &self.frontend {
             Frontend::Japanese(frontend) => frontend.resolve(text),
             Frontend::Other(_, frontend) => {
                 let syllables=frontend.resolve(text)

@@ -5,7 +5,8 @@ use super::super::{Result,VoiceError,VoiceFamily,VoiceRevision,VoiceCatalogEntry
 
 pub(super) struct Discovered {
     pub path:PathBuf,pub data:Option<PathBuf>,pub name:String,pub vendor:String,
-    pub revision:VoiceRevision,pub version:String,pub language:String,pub family:VoiceFamily,
+    pub revision:VoiceRevision,pub version:String,pub language:String,pub phoneset:String,pub family:VoiceFamily,
+    pub embedding_count:Option<usize>,
     pub unsupported:Option<String>,
     pub warnings:Vec<String>,
 }

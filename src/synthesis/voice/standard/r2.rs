@@ -1,4 +1,4 @@
-//! Seek-only NOFS metadata discovery. Acoustic/model members are never loaded here.
+//! Seek-only NOFS metadata and model dimensions.
 use std::{collections::{BTreeMap,HashSet},fs::File,io::{Read,Seek,SeekFrom},path::Path};
 use super::{configuration::{Configuration,Reader,require},discovery::Discovered};
 use super::super::{Result,VoiceError,VoiceFamily,VoiceRevision};
@@ -55,6 +55,18 @@ impl Metadata {
         require(self.file.metadata()?.len()==self.length,"NOFS changed during discovery")?;
         Ok(Some(bytes))
     }
+    fn dimensions(&mut self, name: &[u8]) -> Result<[f32; 2]> {
+        let key = crate::synthesis::r2_std::name_key(name);
+        let offset = *self.members.get(&key).ok_or_else(|| VoiceError::new("Missing STD model"))?;
+        let header = self.bytes(offset, 20 + name.len())?;
+        let mut reader = Reader::new(&header);
+        let extent = reader.u32()? as usize;
+        require(reader.u16()? == 1 && reader.string()? == name, "Invalid STD model identity")?;
+        let size = reader.u32()? as usize;
+        require(size >= 8 && size + 16 + name.len() == extent && offset + extent as u64 <= self.length,
+            "Invalid STD model extent")?;
+        Ok([f32::from_bits(reader.u32()?), f32::from_bits(reader.u32()?)])
+    }
     fn text(&mut self,name:&[u8])->String {
         // Display-only fields are optional. A bad footer or invalid UTF-8 must
         // not turn a positively classified STD bank into a neural bank, or
@@ -93,16 +105,28 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
     let phoneset=metadata.text(b".phoneset");
     let language=if language.is_empty(){configured_language.clone()}else{language};
     let phoneset=if phoneset.is_empty(){configured_phoneset.clone()}else{phoneset};
-    let validation=(||->Result<()> {
+    let validation=(||->Result<usize> {
         require(language==configured_language&&phoneset==configured_phoneset,"STD language/phone metadata disagrees with its source configuration")?;
         if let Some(model)=crate::synthesis::r2_std::PITCH_MODELS.iter().find(|name|metadata.members.contains_key(&crate::synthesis::r2_std::name_key(name.as_bytes()))) {
             return Err(VoiceError::new(format!("Unsupported embedded pitch model ({model}). Select an R2 Standard voice that uses the shared pitch model.")));
         }
         let encoded=config.flag("use_enc_only")?;
-        require((encoded&&language=="japanese"&&phoneset=="romaji")||(!encoded&&matches!((language.as_str(),phoneset.as_str()),("mandarin","xsampa")|("english","arpabet"))),"Unsupported R2 STD language or source layout")?;
         require(config.flag("ac_enc")?&&config.flag("ac_thumb")?&&config.text("ac_ext")?=="lcod"&&config.text("voc_ext")?=="llsm"&&config.numbers("ac_order")?==[72.0],"R2 STD requires the supported LCOD72 source configuration")?;
         let models=config.strings("unitsynth")?;
-        require(models.len()==2&&models.iter().all(|n|n.is_empty()==(encoded||language=="english")),"Unsupported R2 STD source-model declaration")?;
+        require(crate::synthesis::r2_std::valid_unit_models(encoded,models),"Unsupported R2 STD source-model declaration")?;
+        let selectors = config.strings("ude_ensemble")?;
+        require(config.text("ude_arch")? == "factorized" && selectors.len() == 5, "Unsupported STD embedding model")?;
+        let mut count = None;
+        for selector in selectors {
+            let [rows, columns] = metadata.dimensions(&crate::synthesis::r2_std::embedding_name(selector))?;
+            require((1.0..=1024.0).contains(&rows) && rows.fract() == 0.0 && columns == 32.0
+                && count.is_none_or(|previous| previous == rows as usize), "Inconsistent STD phone embedding dimensions")?;
+            count = Some(rows as usize);
+        }
+        let count = count.ok_or_else(|| VoiceError::new("Missing STD phone embeddings"))?;
+        for model in models.iter().filter(|name| !name.is_empty()) {
+            require(metadata.dimensions(model)? == [(3 * count + 6) as f32, 192.0], "Invalid STD directional input dimensions")?;
+        }
         let mappings=config.strings("group_mapdir")?;
         require(!mappings.is_empty()&&mappings.len()<=4096&&mappings.len()%3==0&&mappings.chunks_exact(3).all(|v|!v[0].is_empty()&&!v[1].is_empty()),"Unsupported R2 STD source-directory geometry")?;
         let hop=config.numbers("ac_thop")?;
@@ -111,8 +135,9 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
         for (key,expected) in [("voc_order_spec",64.0),("voc_order_bap",5.0),("voc_nspec",1025.0),("voc_npsd",256.0),("voc_fnyq",nyquist),("voc_nchannel",4.0),("voc_maxnhar_e",5.0),("voc_lipradius",1.5)] {
             require(config.numbers(key)?==[expected],&format!("Unsupported R2 STD decoder geometry: {key}"))?;
         }
-        Ok(())
+        Ok(count)
     })();
-    Ok(Some(Discovered{path:path.canonicalize()?,data:None,name,vendor,revision,version,language,family:VoiceFamily::R2Std,
+    Ok(Some(Discovered{path:path.canonicalize()?,data:None,name,vendor,revision,version,language,phoneset,
+        embedding_count:validation.as_ref().ok().copied(),family:VoiceFamily::R2Std,
         unsupported:validation.err().map(|e|e.to_string()),warnings:metadata.warnings}))
 }

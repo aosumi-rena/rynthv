@@ -60,7 +60,8 @@ impl NativeRenderer {
             Some(self.automatic.as_ref().unwrap().predict(
                 phrase,
                 &prepared.note_phones,
-                &self.bank.profile.language,
+                &self.bank.profile,
+                &self.unit_cost,
                 cancel,
             )?)
         } else {

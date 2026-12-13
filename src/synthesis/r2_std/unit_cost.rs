@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: MIT
 use super::{Error, Result, StdBank, archive::Reader};
-use std::{collections::HashMap, fs, path::Path, sync::{Arc, Mutex}};
+use crate::synthesis::voice::standard::language::LanguagePack;
+use std::{collections::HashMap, sync::{Arc, Mutex}};
 
-const JP: &[&str] = &[
-    "a", "i", "u", "e", "o", "N", "cl", "t", "d", "s", "sh", "j", "z", "ts", "k", "kw", "g", "gw",
-    "h", "b", "p", "f", "ch", "ry", "ky", "py", "dy", "ty", "ny", "hy", "my", "gy", "by", "n", "m",
-    "r", "w", "v", "y", "pau", "sil",
-];
-pub(super) const ZH: &[&str] = &[
-    "a", "A", "o", "@", "e", "7", "U", "u", "i", "i\\", "i`", "y", "AU", "@U", "ia", "iA", "iAU",
-    "ie", "iE", "iU", "i@U", "y{", "yE", "ua", "uA", "u@", "ue", "uo", ":\\i", "r\\`", ":n", "N",
-    "p", "ph", "t", "th", "k", "kh", "ts\\", "ts", "tsh", "ts`", "ts`h", "x", "f", "s", "s`",
-    "ts\\h", "s\\", "m", "n", "l", "z`", "w", "j", "pau", "sil",
-];
+pub(crate) fn embedding_name(selector: &[u8]) -> Vec<u8> {
+    let mut name = vec![0x8d, 0xc6, 0x2b, 0x5b, 0x69];
+    name.extend_from_slice(selector);
+    name
+}
+
 const CATEGORIES: &[&str] = &[
     "vowel", "diphthong", "stop", "affricate", "fricative", "aspirate",
     "liquid", "nasal", "semivowel", "coda", "silence",
@@ -21,7 +17,7 @@ pub(crate) struct UnitCostModel {
     members: Vec<Member>,
     ids: HashMap<String, usize>,
     japanese: bool,
-    categories: HashMap<String, u8>,
+    categories: Vec<u8>,
     cache: Mutex<HashMap<[usize; 5], Arc<[f32]>>>,
     distances: Mutex<HashMap<([usize; 5], [usize; 5], bool), f64>>,
 }
@@ -36,47 +32,16 @@ struct Member {
 }
 
 impl UnitCostModel {
-    pub fn open(bank: &StdBank, clf_directory: &Path) -> Result<Self> {
-        let japanese = bank.profile.language == "japanese";
-        let english = bank.profile.language == "english";
-        let file = clf_directory.join(if japanese {
-            "japanese-romaji-phones.txt"
-        } else if english {
-            "english-arpabet-phones.txt"
-        } else {
-            "mandarin-xsampa-phones.txt"
-        });
-        let text = fs::read_to_string(file)?;
-        if text.len() > 1_048_576 {
-            return Err(Error::Unsupported("phone inventory extent"));
-        }
-        let rows: Vec<Vec<&str>> = text
-            .lines()
-            .filter(|line| !line.is_empty())
-            .map(|line| line.split_whitespace().collect())
-            .collect();
-        let expected = if japanese { 42 } else if english { 48 } else { 59 };
-        let base = expected - if japanese { 1 } else { 2 };
-        let known = if japanese { Some(JP) } else if english { None } else { Some(ZH) };
-        if rows.len() != expected
-            || rows.iter().any(|row| row.len() != 2)
-            || known.is_some_and(|names| rows[..base].iter().zip(names).any(|(row, name)| row[0] != *name))
-            || rows[base - 2] != ["pau", "silence"] || rows[base - 1] != ["sil", "silence"]
-            || rows[expected - 1] != ["br", "silence"]
-            || !japanese && rows[base] != ["cl", "stop"]
-        {
-            return Err(Error::Unsupported("exact STD embedding phone order"));
-        }
-        let ids: HashMap<_, _> = rows[..base].iter().enumerate()
-            .map(|(i, row)| (row[0].to_owned(), i)).collect();
-        if ids.len() != base { return Err(Error::Format("duplicate embedding phone")); }
-        let mut categories = HashMap::new();
-        for row in &rows {
-            let kind = CATEGORIES
-                .iter()
-                .position(|name| *name == row[1])
-                .ok_or(Error::Format("phone category"))? as u8;
-            categories.insert(row[0].to_owned(), kind);
+    pub fn open(bank: &StdBank, pack: &LanguagePack) -> Result<Self> {
+        let japanese = pack.language == Some(crate::model::Language::Japanese);
+        let base = pack.base_count;
+        let mut ids = HashMap::with_capacity(base);
+        let mut categories = Vec::with_capacity(base);
+        for (index, (symbol, class)) in pack.phones[..base].iter().enumerate() {
+            let kind = CATEGORIES.iter().position(|&name| name == class.as_str())
+                .ok_or_else(|| Error::Text(format!("Unknown STD phone category: {class}")))?;
+            ids.insert(symbol.clone(), index);
+            categories.push(kind as u8);
         }
         if bank.configuration.single_text("ude_arch")? != "factorized" {
             return Err(Error::Unsupported("STD UDE architecture"));
@@ -90,8 +55,7 @@ impl UnitCostModel {
             if selector.is_empty() || selector.contains(&0) {
                 return Err(Error::Format("UDE selector name"));
             }
-            let mut name = vec![0x8d, 0xc6, 0x2b, 0x5b, 0x69];
-            name.extend_from_slice(selector);
+            let name = embedding_name(selector);
             let mut reader = Reader::new(bank.archive.named(&name)?);
             let mut parts = Vec::with_capacity(7);
             for (i, (rows, columns)) in [
@@ -120,17 +84,26 @@ impl UnitCostModel {
             distances: Mutex::new(HashMap::new()),
         })
     }
-    fn map(&self, context: [&str; 5]) -> Result<[usize; 5]> {
+    pub(super) fn phone_count(&self) -> usize {
+        self.ids.len()
+    }
+
+    pub(super) fn silence(&self) -> usize {
+        self.ids["sil"]
+    }
+
+    fn index(&self, label: &str) -> Option<usize> {
+        self.ids.get(label).or_else(|| {
+            if !self.japanese { return None; }
+            self.ids.get(label.trim_end_matches(|c: char| c.is_ascii_digit()))
+        }).copied()
+    }
+
+    pub(super) fn map(&self, context: [&str; 5]) -> Result<[usize; 5]> {
         let mut ids = [0; 5];
         for (i, label) in context.into_iter().enumerate() {
-            let lookup = if self.japanese {
-                label.trim_end_matches(|c: char| c.is_ascii_digit())
-            } else {
-                label
-            };
-            ids[i] = *self.ids.get(lookup).ok_or(Error::Unsupported(
-                "phone absent from bank UDE inventory; no embedding fallback",
-            ))?;
+            ids[i] = self.index(label)
+                .ok_or_else(|| Error::Text(format!("Phone absent from STD inventory: {label}")))?;
         }
         Ok(ids)
     }
@@ -165,15 +138,10 @@ impl UnitCostModel {
         Ok(features)
     }
     pub fn category_name(&self, phone: &str) -> Option<&'static str> {
-        self.categories.get(phone).map(|&i| CATEGORIES[usize::from(i)])
+        self.index(phone).map(|i| CATEGORIES[usize::from(self.categories[i])])
     }
     pub fn category(&self, phone: &str) -> u8 {
-        let phone = if self.japanese {
-            phone.trim_end_matches(|c: char| c.is_ascii_digit())
-        } else {
-            phone
-        };
-        self.categories.get(phone).copied().unwrap_or(10)
+        self.index(phone).map_or(10, |i| self.categories[i])
     }
     pub fn cost(&self, target: [&str; 5], candidate: [&str; 5], silence: bool) -> Result<f64> {
         let equal = target[2] == candidate[2];

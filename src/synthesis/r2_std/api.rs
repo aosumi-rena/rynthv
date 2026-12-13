@@ -121,14 +121,17 @@ impl NativeRenderer {
             ));
         }
         let bank = StdBank::open(&resources.bank_path)?;
-        let unit_cost = UnitCostModel::open(&bank, &resources.clf_directory)?;
+        let pack = crate::synthesis::voice::standard::language::LanguagePack::load(
+            &resources.clf_directory, &bank.profile.language, &bank.profile.phoneset,
+            crate::synthesis::voice::VoiceFamily::R2Std,
+        ).map_err(|e| Error::Text(e.to_string()))?;
+        let unit_cost = UnitCostModel::open(&bank, &pack)?;
         let decoder = SourceDecoder::new(&bank)?;
         let selector = super::selection::Selector::new(&bank)?;
-        let phonetics =
-            super::phonetics::Phonetics::open(&resources.clf_directory, &bank.profile.language)?;
+        let phonetics = super::phonetics::Phonetics::open(&pack)?;
         let pitch_transform = super::pitch_transform::PitchTransform::open(&bank)?;
         let residual = super::residual::PsdResidual::open(&bank)?;
-        let directions = super::directional::Directions::open(&bank)?;
+        let directions = super::directional::Directions::open(&bank, unit_cost.phone_count())?;
         let release = super::release_modifier::ReleaseModifier::open(&bank, decoder.nyquist)?;
         Ok(Self {
             bank,
@@ -148,5 +151,8 @@ impl NativeRenderer {
     }
     pub fn profile(&self) -> &super::BankProfile {
         &self.bank.profile
+    }
+    pub(crate) fn default_lyric(&self) -> &str {
+        &self.phonetics.default_lyric
     }
 }

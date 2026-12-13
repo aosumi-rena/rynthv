@@ -18,7 +18,7 @@ mod voice_binding;
 pub use lyrics::LyricFrontend;
 pub use pronunciation::special::spelling as dictionary_spelling;
 pub(crate) use lyrics::english::split as split_english_phones;
-pub(crate) use lyrics::R1Lexicon;
+pub(crate) use lyrics::StandardLexicon;
 pub use owner::prepare_owner;
 pub use performance::PreparedPerformanceControls;
 pub use pitch::PreparedPitchControls;
